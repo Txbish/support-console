@@ -1,6 +1,6 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { countRecentRefunds } from "@/actions/history";
-import type { Db } from "@/db/create-db";
+import type { Db, Tx } from "@/db/create-db";
 import {
   actions,
   agentRuns,
@@ -15,11 +15,9 @@ import {
 const isPresent = <T>(value: T | null): value is T => value !== null;
 
 /** Each order's facts and `version` come from one row, so they always match. */
-async function readOrders(db: Db, orderIds: number[]) {
-  const [rows, items] = await Promise.all([
-    db.select().from(orders).where(inArray(orders.id, orderIds)).orderBy(asc(orders.id)),
-    db.select().from(orderItems).where(inArray(orderItems.orderId, orderIds)),
-  ]);
+async function readOrders(db: Tx, orderIds: number[]) {
+  const rows = await db.select().from(orders).where(inArray(orders.id, orderIds)).orderBy(asc(orders.id));
+  const items = await db.select().from(orderItems).where(inArray(orderItems.orderId, orderIds));
   return rows.map((order) => ({
     ...order,
     items: items
@@ -28,8 +26,19 @@ async function readOrders(db: Db, orderIds: number[]) {
   }));
 }
 
-/** Everything a reviewer needs to decide, and the full trace behind it. */
-export async function readReviewDetail(db: Db, requestId: string, now = new Date()) {
+/**
+ * Everything a reviewer needs to decide, and the full trace behind it.
+ *
+ * Read from one snapshot. Otherwise a read that overlaps an approval could show
+ * an action as pending beside an order that is already refunded.
+ */
+export const readReviewDetail = (db: Db, requestId: string, now = new Date()) =>
+  db.transaction((tx) => readSnapshot(tx, requestId, now), {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
+  });
+
+async function readSnapshot(db: Tx, requestId: string, now: Date) {
   const [found] = await db
     .select({ request: supportRequests, customer: customers })
     .from(supportRequests)
@@ -38,18 +47,20 @@ export async function readReviewDetail(db: Db, requestId: string, now = new Date
   if (!found) return undefined;
   const { request, customer } = found;
 
-  const [requestActions, runs, trace, reviewerRows, recentRefunds] = await Promise.all([
-    db.select().from(actions).where(eq(actions.requestId, requestId)).orderBy(asc(actions.createdAt)),
-    db.select().from(agentRuns).where(eq(agentRuns.requestId, requestId)),
-    db
-      .select({ call: toolCalls })
-      .from(toolCalls)
-      .innerJoin(agentRuns, eq(agentRuns.id, toolCalls.runId))
-      .where(eq(agentRuns.requestId, requestId))
-      .orderBy(asc(toolCalls.sequence)),
-    db.select({ id: reviewers.id, name: reviewers.name }).from(reviewers),
-    countRecentRefunds(db, customer.id, now),
-  ]);
+  const requestActions = await db
+    .select()
+    .from(actions)
+    .where(eq(actions.requestId, requestId))
+    .orderBy(asc(actions.createdAt));
+  const runs = await db.select().from(agentRuns).where(eq(agentRuns.requestId, requestId));
+  const trace = await db
+    .select({ call: toolCalls })
+    .from(toolCalls)
+    .innerJoin(agentRuns, eq(agentRuns.id, toolCalls.runId))
+    .where(eq(agentRuns.requestId, requestId))
+    .orderBy(asc(toolCalls.sequence));
+  const reviewerRows = await db.select({ id: reviewers.id, name: reviewers.name }).from(reviewers);
+  const recentRefunds = await countRecentRefunds(db, customer.id, now);
   const reviewerName = (id: string | null) =>
     reviewerRows.find((reviewer) => reviewer.id === id)?.name ?? null;
   const orderIds = [...new Set(requestActions.map((action) => action.orderId).filter(isPresent))];
