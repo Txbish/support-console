@@ -105,8 +105,8 @@ Thresholds are starting values and will live in config. If the LLM misreads a me
 - **Why:** The brief prefers proven libraries, and the safety logic is where our own code matters.
 - **Rejected:** A hand-written loop (reinvents solved work).
 
-### D20. Five tools, none of which accept a customer ID
-- **Tools:** `list_my_orders`, `get_order`, `propose_refund`, `propose_cancellation`, `escalate_to_human`.
+### D20. Six tools, none of which accept a customer ID
+- **Tools:** `list_my_orders`, `get_order`, `propose_refund`, `propose_cancellation`, `escalate_to_human`, and `answer_customer` (D72).
 - **Why:** The server adds the customer from the session, so the agent can't request someone else's data.
 - **Proposals return the real outcome**, so the agent can explain a refusal or propose something valid.
 
@@ -114,10 +114,11 @@ Thresholds are starting values and will live in config. If the LLM misreads a me
 - **Decision:** Store it with the action and show it beside database facts.
 
 ### D22. Every run ends in an outcome
-- **Decision:** If the agent stops without proposing or escalating, code escalates the request.
+- **Decision:** If the agent stops without proposing, escalating or answering (D72), code escalates the request.
 
 ### D23. One message per request, no chat
 - **Why:** Chat adds a lot of state for little value here. Unclear requests escalate.
+- **It still looks like one:** the customer page is laid out as a chat (D70), because that's how people expect to contact support. The page says that each message is a request of its own.
 
 ### D24. The agent runs in the background
 - **Decision:** Save the request, respond immediately, then run the agent. The UI polls for updates.
@@ -134,7 +135,7 @@ Thresholds are starting values and will live in config. If the LLM misreads a me
 ## 5. Reviewer UI
 
 ### D26. The queue opens on work that needs a human
-- **Decision:** Default tab is Needs review, oldest first. Other tabs: Executed, Refused, All. Every escalated row shows its reasons.
+- **Decision:** Default tab is Needs review, oldest first. Other tabs: Follow-ups, Executed, Refused, All requests. Every escalated row shows its reasons.
 
 ### D27. Facts come before the AI's explanation
 - **Order:** proposed action, escalation reasons, customer message, verified facts, agent explanation, collapsed tool trace.
@@ -341,7 +342,7 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 - **Why:** A button saying "Approve and refund £189.00" would be untrue if the order is already refunded.
 
 ### D63. Buttons predict what happens to the request
-- **Decision:** Labels use the same `deriveRequestStatus` as the server, e.g. "Reject and close request" or "Reject, request stays open".
+- **Decision:** Labels use the same `deriveRequestStatus` as the server, e.g. "Reject and close request" or "Reject this refund only".
 - **Why:** Rejecting one of two actions doesn't close the request, so a fixed label would be wrong.
 
 ### D64. The review page is read from one database snapshot
@@ -353,3 +354,47 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 
 ### D66. Browser tests run real Chrome against a production build
 - **Decision:** Playwright, with a separate browser per person and its own database. The main test holds both approvals until both are sent, then releases them together.
+
+### D67. Queues in a bar, requests in a table, and the queue beside an open request
+- **Decision:** A bar across the top holds the queues, with counts for the two that hold work. Each queue is a table with a row per action, because a request can hold several with different outcomes. Opening one keeps a short list of the queue on the left, the facts in the middle, and the decision on the right.
+- **Why:** The table has room for every column when choosing. The list is enough for moving to the next request.
+
+### D68. Sample requests load with their own command
+- **Decision:** `npm run db:demo` runs scripted requests through the real tools and policy, for extra customers.
+- **Why:** The seeded customers keep the clean history that automatic refunds depend on (D49), and resetting still leaves an empty queue.
+
+### D69. Icons are imported one file at a time
+- **Decision:** `src/components/icons.ts` lists the icons we use, from `@phosphor-icons/react/dist/ssr/*`.
+- **Why:** The package index re-exports thousands of icons, and the build doesn't need to read them.
+
+### D70. A decision is a receipt
+- **Decision:** The reviewer signs a receipt, and the customer gets the same one in their chat. It's stamped only once the server confirms. The look is described in [DESIGN.md](../DESIGN.md).
+- **Motion shows changes:** a row slides when the queue moves, and a receipt prints when its outcome changes. People who ask for reduced motion get none of the movement.
+
+### D71. Code cleans the agent's reply before a customer sees it
+- **Problem:** `gemini-3.5-flash-lite` once copied a tool's raw result into its reply, although the prompt forbids mentioning tools.
+- **Decision:** Copied blocks are removed. If any JSON, tags or internal names remain, no reply is saved.
+- **Why:** The outcome on screen comes from our own records, so a missing reply loses nothing.
+
+### D72. The agent can end a request with just an answer
+- **Problem:** "Hi" and "list all my orders" became handoffs. That filled the queue with nothing to do, and through D49 it sent the customer's refunds to review for 30 days.
+- **Decision:** `answer_customer` records that nothing needed doing. The request becomes `RESOLVED` with no actions, and the queue calls it "Answered".
+- **Kept out of "Your requests":** Otherwise every "hi" would pile up there. Answers stay in the chat, and only the newest one offers D73.
+- **Code still checks:** It only counts if the run finished cleanly and the customer has a reply to read. Otherwise the request goes to a person, as in D22. A reply without this tool also still goes to a person.
+- **It can't hide work:** If the request also has actions, its status comes from those (D46).
+- **Trade-off:** The agent can wrongly treat a problem as a question. No money can move that way, and the customer can use D73.
+
+### D73. "I still need help" sends an answered request to a person
+- **Decision:** The customer can reopen an answered request. Code adds a `CUSTOMER_ASKED` handoff, once, however often it's clicked.
+- **D49 applies at once:** Otherwise a customer could ask for a replacement here, get an automatic refund, and then get the replacement too.
+- **Not on other requests:** Those already have a decision or a person.
+- **Known limit:** The queue shows the waiting time from the original message, not from the click.
+
+### D74. Customers see their orders' live status
+- **Decision:** `GET /api/requests` returns the customer's orders with their requests. Each order shows its status, and opens to show items, dates and any refund.
+- **Why together:** One poll updates both, so an order can't keep saying "Not shipped yet" after its request says it was cancelled.
+
+### D75. The agent doesn't choose when the order number and item disagree
+- **Problem:** Picking an order fills in its number. A customer picked the desk, then asked to replace a vase, and the handoff named the desk.
+- **Decision:** The agent is told to pass it to a person with no order ID, and to name both orders.
+- **Limit:** This is an instruction, so code can't guarantee it. In testing the model always passed these to a person, but sometimes still named the order that was typed. The spending limits still apply, and reviewers see the message beside the order's items.

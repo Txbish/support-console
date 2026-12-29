@@ -17,6 +17,8 @@ npm run db:seed     # deletes all data, then loads the demo data
 npm run dev
 ```
 
+The Needs review queue starts empty. To fill every queue with sample requests instead, run `npm run db:demo`. It also deletes all data first, and it doesn't need an LLM. "Reset demo data" in the app removes the samples.
+
 Set `SESSION_SECRET` and `RECOVERY_SECRET` in `.env.local`, using `openssl rand -hex 32` for each.
 
 The agent needs an LLM. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `.env.local` for any OpenAI-compatible provider.
@@ -28,8 +30,9 @@ Open http://localhost:3000 and pick an account. To act as two reviewers at once,
 | Route | Who | Purpose |
 |---|---|---|
 | `GET`, `POST`, `DELETE /api/session` | Anyone | Show the account, sign in, sign out |
-| `GET`, `POST /api/requests` | Customer | List or submit requests |
+| `GET`, `POST /api/requests` | Customer | List requests and orders, or submit a request |
 | `GET /api/requests/:id` | Customer | One request |
+| `POST /api/requests/:id/help` | Customer | Pass an answered request to a person |
 | `GET /api/review/requests?tab=` | Reviewer | Queue |
 | `GET /api/review/requests/:id` | Reviewer | Everything needed to decide |
 | `POST /api/review/actions/:id/approve` | Reviewer | Approve and execute |
