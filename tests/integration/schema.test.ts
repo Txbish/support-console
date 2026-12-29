@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { resetDemoData } from "@/db/seed";
 import { CUSTOMERS, ORDERS, REVIEWERS } from "@/db/seed-data";
-import { createTestDb } from "./helpers/test-db";
+import { createTestDb } from "../helpers/test-db";
 
 // Raw SQL on purpose: these rules must hold even when app code is bypassed.
 const { db, pool } = createTestDb();
