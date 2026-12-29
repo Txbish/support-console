@@ -1,6 +1,7 @@
 services:
   postgres:
-    image: postgres:17-alpine
+    # Same major version as alwaysdata.
+    image: postgres:16-alpine
     environment:
       POSTGRES_USER: support
       POSTGRES_PASSWORD: support
