@@ -1,5 +1,7 @@
 import { expect, test as base, type Browser, type Page } from "@playwright/test";
+import { recordAnswer } from "@/actions/answer";
 import { proposeAction, recordHandoff } from "@/actions/propose";
+import { finishRun } from "@/agent/run-lifecycle";
 import { createDb } from "@/db/create-db";
 import { resetDemoData } from "@/db/seed";
 import { cancellation, completeRun, countRefunds, escalate, refund, shipOrder, startRun } from "../helpers/fixtures";
@@ -100,19 +102,57 @@ test("approving from an out-of-date screen changes nothing and shows who decided
   expect(await countRefunds(pool, ORDER)).toBe(1);
 });
 
+test("one reviewer signed in on two browsers still pays once", async ({ enter }) => {
+  const { requestId } = await escalateRefund();
+  const laptop = await enter("Sam Taylor", `/review/${requestId}`);
+  const desktop = await enter("Sam Taylor", `/review/${requestId}`);
+  await expect(approveButton(desktop)).toBeEnabled();
+  await freeze(desktop);
+
+  await approveButton(laptop).click();
+  await expect(message(laptop)).toContainText("Refund made");
+  await approveButton(desktop).click();
+
+  await expect(message(desktop)).toContainText("Approved by you");
+  await expect(message(desktop)).toContainText("Your earlier click was saved. This one changed nothing.");
+  await expectPaidOnScreen(desktop);
+  expect(await countRefunds(pool, ORDER)).toBe(1);
+});
+
+test("an answered customer can still ask for a person", async ({ enter }) => {
+  const context = await startRun(pool, "maria");
+  await recordAnswer(db, context);
+  await finishRun(db, context, { ok: true, response: "You have five orders." });
+  const maria = await enter("Maria Lopez");
+  const chat = maria.getByRole("log", { name: "Your requests" });
+  await expect(chat.getByText("You have five orders.").last()).toBeVisible();
+  const sidebar = maria.getByRole("navigation", { name: "Your requests" });
+  await expect(sidebar).toHaveCount(0);
+  const sam = await enter("Sam Taylor", `/review/${context.requestId}?tab=ALL`);
+  await expect(sam.getByText("The agent answered. Nothing needed doing.")).toBeVisible();
+
+  await maria.getByRole("button", { name: "I still need help" }).click();
+  await expect(chat.getByText("With our team")).toBeVisible();
+  await expect(sidebar.getByText("With our team")).toBeVisible();
+  await expect(maria.getByRole("button", { name: "I still need help" })).toHaveCount(0);
+  await expect(sam.getByText("Customer asked for a person").first()).toBeVisible();
+  await expect(sam.getByRole("button", { name: "Mark resolved" })).toBeVisible();
+});
+
 test("a watching reviewer sees the decision without clicking", async ({ enter }) => {
   const { requestId } = await escalateRefund();
   const priya = await enter("Priya Shah", `/review/${requestId}`);
   const sam = await enter("Sam Taylor", "/review");
-  const row = sam.getByRole("link", { name: /Refund £189\.00 on order 1044/ });
+  const link = { name: /Refund £189\.00 on order 1044/ };
+  const row = sam.getByRole("row").filter({ has: sam.getByRole("link", link) });
   await expect(row).toContainText("Over the £50.00 limit");
   await row.click();
   await approveButton(sam).click();
 
   await expect(decision(priya).getByText("Approved by Sam Taylor")).toBeVisible();
   await expectPaidOnScreen(priya);
-  await sam.getByRole("link", { name: "Back to queue" }).click();
-  await expect(sam.getByText("Nothing needs a decision.")).toBeVisible();
+  await sam.getByRole("link", { name: "Back to needs review" }).click();
+  await expect(sam.getByText("Nothing needs a decision")).toBeVisible();
   await sam.getByRole("link", { name: "Executed" }).click();
   await expect(row).toContainText("Approved and executed");
 });
@@ -183,8 +223,8 @@ test("a lost reply is reported as unknown, then settled by the real state", asyn
 test("rejecting needs a note, and doesn't settle the customer's request", async ({ enter }) => {
   const { requestId } = await escalateRefund();
   const sam = await enter("Sam Taylor", `/review/${requestId}`);
-  await sam.getByRole("button", { name: "Reject, with a note" }).click();
-  const moveToFollowUp = sam.getByRole("button", { name: "Reject and move to follow-up" });
+  await sam.getByRole("button", { name: "Reject", exact: true }).click();
+  const moveToFollowUp = sam.getByRole("button", { name: "Reject and move to Follow-ups" });
   await moveToFollowUp.click();
   await expect(sam.getByText("Add a note first")).toBeVisible();
   await sam.getByLabel("Why are you rejecting this?").fill("Offer a repair.");
@@ -193,7 +233,7 @@ test("rejecting needs a note, and doesn't settle the customer's request", async 
   await expect(decision(sam).getByText("Rejected by you")).toBeVisible();
   await expect(decision(sam).getByText("Needs follow-up")).toBeVisible();
   await sam.getByLabel("What did you do, or what happens next?").fill("Repair booked.");
-  await sam.getByRole("button", { name: "Mark request resolved" }).click();
+  await sam.getByRole("button", { name: "Mark resolved" }).click();
   await expect(decision(sam).getByText("Resolved", { exact: true })).toBeVisible();
   await expect(decision(sam).getByText("Rejected", { exact: true }).first()).toBeVisible();
   expect(await countRefunds(pool, ORDER)).toBe(0);
@@ -204,15 +244,38 @@ test("a handoff has no approve button, and the customer sees how it ends", async
   await recordHandoff(db, context, { orderId: 1051, category: "REPLACEMENT", explanation: "SECRET" });
   await completeRun(pool, context);
   const aisha = await enter("Aisha Rahman");
-  await expect(aisha.getByText("With our team")).toBeVisible();
+  const chat = aisha.getByRole("log", { name: "Your requests" });
+  await expect(chat.getByText("With our team")).toBeVisible();
   await expect(aisha.getByText("SECRET")).toHaveCount(0);
 
   const sam = await enter("Sam Taylor", `/review/${context.requestId}`);
   await expect(sam.getByText("There is nothing here to approve.")).toBeVisible();
   await expect(sam.getByRole("button", { name: /Approve/ })).toHaveCount(0);
   await sam.getByLabel("What did you do, or what happens next?").fill("Sent a new vase.");
-  await sam.getByRole("button", { name: "Mark request resolved" }).click();
-  await expect(aisha.getByText("Done", { exact: true }).first()).toBeVisible();
+  await sam.getByRole("button", { name: "Mark resolved" }).click();
+  await expect(chat.getByText("Done", { exact: true }).last()).toBeVisible();
+});
+
+test("a request opens from anywhere on its row, and goes back to its own queue", async ({ enter }) => {
+  const { requestId } = await escalateRefund();
+  await pool.query("UPDATE support_requests SET status = 'FOLLOW_UP' WHERE id = $1", [requestId]);
+  const sam = await enter("Sam Taylor");
+  await sam.getByRole("link", { name: /^Follow-ups/ }).click();
+  await sam.getByRole("cell", { name: "Over the £50.00 limit" }).click();
+  await expect(approveButton(sam)).toBeVisible();
+  await expect(sam.getByRole("link", { name: /^Follow-ups/ })).toHaveAttribute("aria-current", "page");
+  await sam.getByRole("link", { name: "Back to follow-ups" }).click();
+  await expect(sam.getByRole("heading", { name: "Follow-ups" })).toBeVisible();
+});
+
+test("a customer's order shows its new status without a reload", async ({ enter }) => {
+  const maria = await enter("Maria Lopez");
+  const order = maria.getByRole("complementary").getByRole("listitem").filter({ hasText: "Order 1041" });
+  await expect(order.getByText("Not shipped yet")).toBeVisible();
+  const context = await startRun(pool, "maria");
+  await proposeAction(db, context, cancellation(1041));
+  await completeRun(pool, context);
+  await expect(order.getByText("Cancelled").first()).toBeVisible();
 });
 
 test("customers can't open reviewer pages", async ({ enter }) => {
@@ -230,7 +293,7 @@ test("a tab reloads when another tab signs in as someone else", async ({ enter }
   await other.getByRole("button", { name: "Priya Shah" }).click();
   await other.waitForURL(/\/review$/);
   await sam.bringToFront();
-  await expect(sam.getByText("Priya Shah (reviewer)")).toBeVisible();
+  await expect(sam.getByRole("group", { name: "Signed in as" }).getByText("Priya Shah")).toBeVisible();
 });
 
 test("when someone else decides, the next approve button doesn't move", async ({ enter }) => {
@@ -245,6 +308,37 @@ test("when someone else decides, the next approve button doesn't move", async ({
   await approveButton(priya).click();
   await expect(decision(sam).getByText("Approved by Priya Shah")).toBeVisible();
   expect((await second.boundingBox())?.y).toBe(before?.y);
+});
+
+test("a long note from someone else doesn't move it either", async ({ enter }) => {
+  const context = await startRun(pool, "maria");
+  await proposeAction(db, context, refund(ORDER, 18900));
+  await proposeAction(db, context, refund(1042, 2800));
+  await completeRun(pool, context);
+  const path = `/review/${context.requestId}`;
+  const [sam, priya] = [await enter("Sam Taylor", path), await enter("Priya Shah", path)];
+  const second = sam.getByRole("button", { name: "Approve and refund £28.00" });
+  const before = await second.boundingBox();
+  const note = "The photos show heavy use. ".repeat(20).trim();
+  await priya.getByRole("button", { name: "Reject", exact: true }).first().click();
+  await priya.getByLabel("Why are you rejecting this?").fill(note);
+  await priya.getByRole("button", { name: "Reject this refund only" }).click();
+  await expect(decision(sam).getByText(note)).toBeVisible();
+  expect((await second.boundingBox())?.y).toBe(before?.y);
+});
+
+test("a returning customer on a phone can pick an order without losing their message", async ({ enter }) => {
+  await escalateRefund();
+  const maria = await enter("Maria Lopez");
+  await maria.setViewportSize({ width: 390, height: 844 });
+  const field = maria.getByLabel("How can we help?");
+  await field.fill("It arrived broken.");
+  await maria.getByRole("button", { name: "Your orders" }).click();
+  const list = maria.getByRole("dialog", { name: "Your orders" });
+  await list.getByText("Espresso machine").first().click();
+  await expect(list.getByText("Placed").filter({ visible: true })).toBeVisible();
+  await list.getByRole("button", { name: "Ask about this order" }).click();
+  await expect(field).toHaveValue("Order 1044 (Espresso machine): It arrived broken.");
 });
 
 test("a request removed by a reset says so, and keeps saying so", async ({ enter }) => {

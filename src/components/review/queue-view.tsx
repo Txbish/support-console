@@ -1,125 +1,69 @@
 "use client";
 
-import Link from "next/link";
 import { useQueue } from "@/client/queries";
-import type { QueueData, QueueRow } from "@/client/serialized";
-import { elapsed } from "@/presentation/format";
-import {
-  actionStatus,
-  actionTitle,
-  codeText,
-  escalationReasons,
-  QUEUE_TAB_LABELS,
-  REQUEST_STATUS,
-  type ActionSummary,
-} from "@/presentation/labels";
+import { ChatCircleTextIcon, CheckCircleIcon, ProhibitIcon, StackIcon, TrayIcon, type Icon } from "@/components/icons";
+import { formatTime } from "@/presentation/format";
+import { QUEUE_TAB_LABELS } from "@/presentation/labels";
 import type { QueueTab } from "@/requests/queue";
 import { LiveStatus } from "../live-status";
-import { Badge, Notice, Panel, Skeleton } from "../ui";
+import { EmptyState, Loading, Notice } from "../ui";
+import { QueueTable } from "./queue-table";
 
-const TABS = Object.keys(QUEUE_TAB_LABELS) as QueueTab[];
-
-const EMPTY: Record<QueueTab, string> = {
-  NEEDS_REVIEW: "Nothing needs a decision. New escalations appear here on their own.",
-  FOLLOW_UP: "No follow-ups. Requests land here when a reviewer keeps them open, or an approved action is blocked.",
-  EXECUTED: "Nothing has been executed yet.",
-  REFUSED: "Nothing has been refused. Actions that break a hard rule, such as a second refund, appear here.",
-  ALL: "No requests yet. Sign in as a customer to send one.",
+const DESCRIPTION: Record<QueueTab, string> = {
+  NEEDS_REVIEW: "Waiting for a person to decide. Oldest first.",
+  FOLLOW_UP: "Kept open because something still has to be done. Oldest first.",
+  EXECUTED: "Refunds and cancellations that ran, automatically or after approval. Newest first.",
+  REFUSED: "Proposals that broke a hard rule, so nobody can approve them. Newest first.",
+  ALL: "Every request, newest first.",
 };
 
-function Tabs({ current, counts }: { current: QueueTab; counts?: QueueData["counts"] }) {
-  const countFor = (tab: QueueTab) =>
-    tab === "NEEDS_REVIEW" ? counts?.needsReview : tab === "FOLLOW_UP" ? counts?.followUp : undefined;
-  return (
-    <nav aria-label="Queue" className="flex flex-wrap gap-1 border-b border-line px-3 pt-2">
-      {TABS.map((tab) => {
-        const count = countFor(tab);
-        return (
-          <Link
-            key={tab}
-            href={`/review?tab=${tab}`}
-            aria-current={tab === current ? "page" : undefined}
-            className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm font-medium text-muted hover:text-ink aria-[current]:border-accent aria-[current]:text-ink"
-          >
-            {QUEUE_TAB_LABELS[tab]}
-            {count !== undefined && <span className="ml-1.5 tabular-nums">({count})</span>}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-function ActionLine({ action }: { action: ActionSummary }) {
-  const reasons = escalationReasons(action);
-  return (
-    <div>
-      <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-semibold">{actionTitle(action)}</span>
-        <Badge label={actionStatus(action)} />
-      </p>
-      {action.errorCode && <p className="mt-0.5 text-sm">{codeText(action.errorCode)}</p>}
-      {/* A handoff's title already gives its reason. */}
-      {action.type !== "HANDOFF" && reasons.length > 0 && (
-        <ul className="mt-0.5 list-disc pl-5 text-sm">
-          {reasons.map((reason) => (
-            <li key={reason.text}>{reason.text}</li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function Row({ request, now }: { request: QueueRow; now: number }) {
-  return (
-    <li className="border-t border-line first:border-t-0">
-      <Link
-        href={`/review/${request.id}`}
-        className="grid gap-x-6 gap-y-2 px-5 py-4 hover:bg-accent-soft focus-visible:-outline-offset-2 sm:grid-cols-[10rem_1fr] sm:px-6"
-      >
-        <div className="text-sm">
-          <p className="font-medium">{request.customerName}</p>
-          <p className="text-muted tabular-nums">{elapsed(request.createdAt, now)} ago</p>
-          <p className="text-muted">{REQUEST_STATUS[request.status].text}</p>
-        </div>
-        <div className="min-w-0 space-y-2">
-          {request.actions.map((action) => (
-            <ActionLine key={action.id} action={action} />
-          ))}
-          {request.runStatus === "PROCESSING" && <p className="font-medium">Agent is working on this</p>}
-          <p className="line-clamp-2 max-w-[75ch] text-sm break-words text-muted">
-            Customer wrote: {request.message}
-          </p>
-        </div>
-      </Link>
-    </li>
-  );
-}
+const EMPTY: Record<QueueTab, { icon: Icon; title: string; body: string }> = {
+  NEEDS_REVIEW: { icon: TrayIcon, title: "Nothing needs a decision", body: "New escalations appear here on their own." },
+  FOLLOW_UP: {
+    icon: ChatCircleTextIcon,
+    title: "No follow-ups",
+    body: "Requests land here when a reviewer keeps them open, or an approved action is blocked.",
+  },
+  EXECUTED: {
+    icon: CheckCircleIcon,
+    title: "Nothing has been executed yet",
+    body: "Refunds and cancellations appear here once they run.",
+  },
+  REFUSED: {
+    icon: ProhibitIcon,
+    title: "Nothing has been refused",
+    body: "Actions that break a hard rule, such as a second refund, appear here.",
+  },
+  ALL: { icon: StackIcon, title: "No requests yet", body: "Sign in as a customer to send one." },
+};
 
 export function QueueView({ tab }: { tab: QueueTab }) {
   const { data, updatedAt, isFailing, hasFailedToLoad } = useQueue(tab);
   return (
-    <>
-      <h1 className="mb-4 text-xl font-semibold">Support requests</h1>
+    <div className="mx-auto max-w-[100rem] px-3 pt-7 pb-10 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2 px-2 pb-5">
+        <div>
+          <h1 className="text-3xl font-bold tracking-[-0.04em] text-ox">{QUEUE_TAB_LABELS[tab]}</h1>
+          <p className="mt-1.5 text-lg text-muted">{DESCRIPTION[tab]}</p>
+        </div>
+        {data && <p className="text-sm text-muted tabular-nums">Updated {formatTime(updatedAt)}</p>}
+      </div>
       {data && <LiveStatus isFailing={isFailing} updatedAt={updatedAt} />}
-      <Panel>
-        <Tabs current={tab} counts={data?.counts} />
-        {!data && !hasFailedToLoad && <Skeleton rows={4} label="Loading requests" />}
-        {hasFailedToLoad && (
-          <div className="p-6">
-            <Notice tone="bad" title="Couldn't load the queue">
-              Trying again every few seconds.
-            </Notice>
-          </div>
-        )}
-        {data?.requests.length === 0 && <p className="px-6 py-10 text-muted">{EMPTY[tab]}</p>}
-        <ul>
-          {data?.requests.map((request) => (
-            <Row key={request.id} request={request} now={updatedAt} />
-          ))}
-        </ul>
-      </Panel>
-    </>
+      {hasFailedToLoad ? (
+        <Notice tone="bad" title="Couldn't load the queue">
+          Trying again every few seconds.
+        </Notice>
+      ) : (
+        <div className="@container rounded-[1.75rem] bg-paper">
+          {!data && <Loading label="Loading requests" />}
+          {data?.requests.length === 0 && (
+            <EmptyState icon={EMPTY[tab].icon} title={EMPTY[tab].title}>
+              {EMPTY[tab].body}
+            </EmptyState>
+          )}
+          {data && data.requests.length > 0 && <QueueTable tab={tab} requests={data.requests} now={updatedAt} />}
+        </div>
+      )}
+    </div>
   );
 }

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { listAccounts } from "@/auth/accounts";
 import { readAccount } from "@/auth/session";
 import { SignIn } from "@/components/sign-in";
+import { StandalonePage } from "@/components/standalone-page";
 import { getDb } from "@/db";
 
 export default async function Home() {
@@ -13,13 +14,11 @@ export default async function Home() {
     listAccounts(getDb(), "customer"),
   ]);
   return (
-    <main className="mx-auto w-full max-w-2xl px-4 py-12">
-      <h1 className="text-2xl font-semibold">Support Operations Console</h1>
-      <p className="mt-2 mb-6 text-muted">
-        Pick a demo account. Tabs share one sign-in, so to be two people at once, use a second browser
-        or a private window.
-      </p>
+    <StandalonePage
+      title="Sign in"
+      description="Pick a demo account. Tabs share one sign-in, so to be two people at once, use a second browser or a private window."
+    >
       <SignIn reviewers={reviewers} customers={customers} />
-    </main>
+    </StandalonePage>
   );
 }

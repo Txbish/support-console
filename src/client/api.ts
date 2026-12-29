@@ -1,5 +1,5 @@
 import { ERROR_CODES, type ErrorCode } from "@/domain/codes";
-import type { CustomerRequestData, Detail, QueueData } from "./serialized";
+import type { CustomerOrder, CustomerRequestData, Detail, QueueData } from "./serialized";
 import type { QueueTab } from "@/requests/queue";
 
 const TIMEOUT_MS = 20_000;
@@ -61,10 +61,13 @@ export const fetchDetail = async (id: string, signal?: AbortSignal) =>
   (await read<{ request: Detail }>(`/api/review/requests/${id}`, { signal })).request;
 export const resetDemo = () => read("/api/review/reset", post());
 
-export const fetchCustomerRequests = async (signal?: AbortSignal) =>
-  (await read<{ requests: CustomerRequestData[] }>("/api/requests", { signal })).requests;
+export const fetchCustomerRequests = (signal?: AbortSignal) =>
+  read<{ requests: CustomerRequestData[]; orders: CustomerOrder[] }>("/api/requests", { signal });
 export const submitMessage = (message: string) =>
   read<{ requestId: string }>("/api/requests", post({ message }));
+
+/** Sends an answered request to a person. */
+export const askForPerson = (requestId: string) => read(`/api/requests/${requestId}/help`, post());
 
 export type ReviewCommand =
   | { kind: "approve"; actionId: string; expectedOrderVersion: number }

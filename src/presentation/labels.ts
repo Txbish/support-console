@@ -1,26 +1,30 @@
 import type { DetailOrder, QueueRow } from "@/client/serialized";
 import type { ErrorCode, RiskFlag } from "@/domain/codes";
 import { POLICY } from "@/domain/policy";
+import { SYSTEM_HANDOFF_CATEGORIES } from "@/domain/proposal";
 import type { RequestStatus } from "@/domain/request-status";
 import type { QueueTab } from "@/requests/queue";
 import { money } from "./format";
 
-export type Tone = "neutral" | "waiting" | "good" | "bad";
+export type Tone = "neutral" | "info" | "waiting" | "good" | "bad";
 export interface Label {
   text: string;
   tone: Tone;
 }
 
 /** The parts of an action that the queue and the review page both have. */
-export type ActionSummary = QueueRow["actions"][number];
+export type ActionSummary = Omit<QueueRow["actions"][number], "requestId">;
 
 export const QUEUE_TAB_LABELS: Record<QueueTab, string> = {
   NEEDS_REVIEW: "Needs review",
-  FOLLOW_UP: "Follow-up",
+  FOLLOW_UP: "Follow-ups",
   EXECUTED: "Executed",
   REFUSED: "Refused",
-  ALL: "All",
+  ALL: "All requests",
 };
+
+export const isQueueTab = (value: string | null): value is QueueTab =>
+  value !== null && Object.hasOwn(QUEUE_TAB_LABELS, value);
 
 export const ORDER_STATUS: Record<DetailOrder["status"], string> = {
   PLACED: "Not shipped",
@@ -33,15 +37,37 @@ export const REQUEST_STATUS: Record<RequestStatus, Label> = {
   OPEN: { text: "Open", tone: "waiting" },
   FOLLOW_UP: { text: "Needs follow-up", tone: "waiting" },
   RESOLVED: { text: "Resolved", tone: "good" },
-  CLOSED: { text: "Closed without the requested outcome", tone: "neutral" },
+  CLOSED: { text: "Closed", tone: "neutral" },
 };
+
+export const ANSWERED: Label = { text: "Answered", tone: "neutral" };
+
+/** Resolved with nothing proposed only happens when the agent just answered. */
+export const isAnswered = (request: { status: RequestStatus; actions: readonly unknown[] }) =>
+  request.status === "RESOLVED" && request.actions.length === 0;
 
 const HANDOFF_TITLES: Record<string, string> = {
   REPLACEMENT: "Replacement requested",
   UNCLEAR: "Unclear request",
   OTHER: "Needs a person",
   AGENT_STOPPED: "Agent stopped before finishing",
+  CUSTOMER_ASKED: "Customer asked for a person",
 };
+
+const HANDOFF_REASONS: Record<string, string> = {
+  REPLACEMENT: "Only a person can arrange a replacement",
+  UNCLEAR: "The agent couldn't tell what the customer needs",
+  OTHER: "The agent can't do what the customer asked for",
+  AGENT_STOPPED: "The agent stopped before finishing",
+  CUSTOMER_ASKED: "The agent's answer wasn't enough for the customer",
+};
+
+/** Without the amount, for tables that give it a column of its own. */
+export function actionName(action: Pick<ActionSummary, "type" | "category" | "orderId" | "amountPence">): string {
+  if (action.type === "HANDOFF") return actionTitle(action);
+  const order = action.orderId === null ? "unknown order" : `order ${action.orderId}`;
+  return `${action.type === "REFUND" ? "Refund" : "Cancel"} ${order}`;
+}
 
 export function actionTitle(action: Pick<ActionSummary, "type" | "category" | "orderId" | "amountPence">): string {
   if (action.type === "HANDOFF") {
@@ -63,11 +89,20 @@ export function actionStatus(
   if (action.decision === "AUTO_EXECUTE") return { text: "Executed automatically", tone: "good" };
   if (action.decision === "REFUSE") return { text: "Refused", tone: "bad" };
   if (action.reviewStatus === "REJECTED") return { text: "Rejected", tone: "bad" };
-  if (action.reviewStatus === "PENDING") return { text: "Escalated, needs a decision", tone: "waiting" };
+  if (action.reviewStatus === "PENDING") return { text: "Needs review", tone: "waiting" };
   return action.executionStatus === "EXECUTED"
     ? { text: "Approved and executed", tone: "good" }
     : { text: "Approved but blocked", tone: "bad" };
 }
+
+const HANDOFF_STATUS: Record<RequestStatus, Label> = {
+  ...REQUEST_STATUS,
+  OPEN: { text: "Needs review", tone: "waiting" },
+};
+
+/** A handoff has no result of its own, so in a list its request's status says how it stands. */
+export const queueStatus = (action: ActionSummary, requestStatus: RequestStatus): Label =>
+  action.type === "HANDOFF" ? HANDOFF_STATUS[requestStatus] : actionStatus(action);
 
 /** Where a reason came from, because the two deserve different amounts of trust. */
 export type ReasonSource = "records" | "agent";
@@ -103,8 +138,8 @@ export function escalationReasons(
   action: Pick<ActionSummary, "type" | "category" | "riskFlags">,
 ): Reason[] {
   if (action.type === "HANDOFF") {
-    const isFromCode = action.category === "AGENT_STOPPED";
-    const text = HANDOFF_TITLES[action.category] ?? HANDOFF_TITLES.OTHER;
+    const isFromCode = SYSTEM_HANDOFF_CATEGORIES.includes(action.category);
+    const text = HANDOFF_REASONS[action.category] ?? HANDOFF_REASONS.OTHER;
     return [{ text, source: isFromCode ? "records" : "agent" }];
   }
   return action.riskFlags.map((flag) => {
@@ -130,3 +165,9 @@ const CODE_TEXT: Partial<Record<ErrorCode, string>> = {
 
 /** `code` is a plain string because the database stores it as text. */
 export const codeText = (code: string) => CODE_TEXT[code as ErrorCode] ?? code;
+
+/** Why an action needs, or was denied, a decision. Empty if it simply ran. */
+export const queueReasons = (action: ActionSummary): string[] => [
+  ...(action.errorCode ? [codeText(action.errorCode)] : []),
+  ...escalationReasons(action).map(({ text }) => text),
+];

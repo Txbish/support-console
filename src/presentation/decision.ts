@@ -54,19 +54,19 @@ export interface RejectOption {
   label: string;
 }
 
-const REJECT_LABELS: Record<RequestStatus, string> = {
-  OPEN: "Reject, request stays open",
+const REJECT_LABELS: Record<Exclude<RequestStatus, "OPEN">, string> = {
   FOLLOW_UP: "Reject, request stays in follow-up",
-  RESOLVED: "Reject and mark request resolved",
+  RESOLVED: "Reject and mark resolved",
   CLOSED: "Reject and close request",
 };
 
 /** Follow-up is only a choice while the request is open. After that it can't change here. */
 export function rejectOptions(request: Detail, action: DetailAction): RejectOption[] {
   const after = statusAfter(request, { ...action, reviewStatus: "REJECTED" });
-  const close: RejectOption = { outcome: "CLOSE", label: REJECT_LABELS[after] };
+  const onlyThis = `Reject this ${action.type === "CANCELLATION" ? "cancellation" : "refund"} only`;
+  const close: RejectOption = { outcome: "CLOSE", label: after === "OPEN" ? onlyThis : REJECT_LABELS[after] };
   return request.status === "OPEN"
-    ? [close, { outcome: "FOLLOW_UP", label: "Reject and move to follow-up" }]
+    ? [close, { outcome: "FOLLOW_UP", label: "Reject and move to Follow-ups" }]
     : [close];
 }
 

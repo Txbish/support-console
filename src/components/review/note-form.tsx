@@ -1,13 +1,14 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import { Button } from "../ui";
+import { Button, TextArea, type ButtonVariant } from "../ui";
 
 const MAX_NOTE_LENGTH = 1000;
 
 export interface NoteChoice<Outcome extends string> {
   outcome: Outcome;
   label: string;
+  variant?: ButtonVariant;
 }
 
 /** A required note, then one button per outcome so that each says what it does. */
@@ -15,12 +16,15 @@ export function NoteForm<Outcome extends string>({
   label,
   choices,
   isBusy,
+  submitting,
   onSubmit,
   onCancel,
 }: {
   label: string;
   choices: readonly NoteChoice<Outcome>[];
   isBusy: boolean;
+  /** The choice now waiting for the server, if it was made here. */
+  submitting: Outcome | null;
   onSubmit: (outcome: Outcome, note: string) => void;
   onCancel?: () => void;
 }) {
@@ -37,10 +41,10 @@ export function NoteForm<Outcome extends string>({
 
   return (
     <div>
-      <label htmlFor={id} className="text-sm font-medium">
+      <label htmlFor={id} className="font-bold">
         {label}
       </label>
-      <textarea
+      <TextArea
         id={id}
         ref={field}
         rows={3}
@@ -56,16 +60,22 @@ export function NoteForm<Outcome extends string>({
           setNote(event.target.value);
           setIsMissing(false);
         }}
-        className="mt-1 block w-full rounded-md border border-control bg-surface px-3 py-2 aria-invalid:border-bad"
+        className="mt-1.5"
       />
       {isMissing && (
-        <p id={`${id}-error`} className="mt-1 text-sm text-bad">
+        <p id={`${id}-error`} className="mt-1.5 font-bold text-crimson">
           Add a note first, so others know why.
         </p>
       )}
       <div className="mt-3 flex flex-col gap-2">
         {choices.map((choice) => (
-          <Button key={choice.outcome} disabled={isBusy} onClick={() => submit(choice.outcome)}>
+          <Button
+            key={choice.outcome}
+            variant={choice.variant}
+            isLoading={submitting === choice.outcome}
+            disabled={isBusy}
+            onClick={() => submit(choice.outcome)}
+          >
             {choice.label}
           </Button>
         ))}

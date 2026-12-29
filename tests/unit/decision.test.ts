@@ -12,7 +12,7 @@ import {
   rejectOptions,
 } from "@/presentation/decision";
 import { elapsed, money } from "@/presentation/format";
-import { actionStatus, actionTitle, escalationReasons } from "@/presentation/labels";
+import { actionName, actionStatus, actionTitle, escalationReasons, isQueueTab, queueReasons, queueStatus } from "@/presentation/labels";
 
 const AT = "2026-12-30T10:00:00.000Z";
 
@@ -84,10 +84,10 @@ describe("button labels", () => {
   it("never promises to close a request that rejecting would leave open", () => {
     const pending = action();
     const labels = (detail: Detail) => rejectOptions(detail, pending).map(({ label }) => label);
-    expect(labels(request([pending]))).toEqual(["Reject and close request", "Reject and move to follow-up"]);
-    expect(labels(request([pending, action({ id: "a2" })]))[0]).toBe("Reject, request stays open");
+    expect(labels(request([pending]))).toEqual(["Reject and close request", "Reject and move to Follow-ups"]);
+    expect(labels(request([pending, action({ id: "a2" })]))[0]).toBe("Reject this refund only");
     const done = action({ id: "a2", decision: "AUTO_EXECUTE", reviewStatus: null, executionStatus: "EXECUTED" });
-    expect(labels(request([pending, done]))[0]).toBe("Reject and mark request resolved");
+    expect(labels(request([pending, done]))[0]).toBe("Reject and mark resolved");
     expect(labels(request([pending], { status: "FOLLOW_UP" }))).toEqual(["Reject, request stays in follow-up"]);
   });
 });
@@ -195,6 +195,34 @@ describe("labels", () => {
     expect(actionTitle(action({ type: "CANCELLATION", orderId: null, amountPence: null }))).toBe("Cancel an unknown order");
     expect(actionTitle(handoff())).toBe("Replacement requested, order 1044");
     expect(actionTitle(handoff({ orderId: null }))).toBe("Replacement requested");
+  });
+
+  it("leaves the amount out of names used beside an amount column", () => {
+    expect(actionName(action())).toBe("Refund order 1044");
+    expect(actionName(action({ type: "CANCELLATION" }))).toBe("Cancel order 1044");
+    expect(actionName(action({ orderId: null }))).toBe("Refund unknown order");
+    expect(actionName(handoff())).toBe("Replacement requested, order 1044");
+  });
+
+  it("shows how a handoff stands, because it has no result of its own", () => {
+    expect(queueStatus(handoff(), "OPEN").text).toBe("Needs review");
+    expect(queueStatus(handoff(), "RESOLVED").text).toBe("Resolved");
+    // A rejected action stays rejected, even while its request is being followed up.
+    expect(queueStatus(action({ reviewStatus: "REJECTED" }), "FOLLOW_UP").text).toBe("Rejected");
+  });
+
+  it("puts what blocked an action before why it was escalated", () => {
+    expect(queueReasons(action({ errorCode: "ORDER_SHIPPED" }))).toEqual([
+      "The order has already shipped",
+      "Over the £50.00 limit for automatic refunds",
+    ]);
+    expect(queueReasons(action({ riskFlags: [] }))).toEqual([]);
+    expect(queueReasons(handoff())).toEqual(["Only a person can arrange a replacement"]);
+  });
+
+  it("only accepts tabs that exist", () => {
+    expect(isQueueTab("FOLLOW_UP")).toBe(true);
+    for (const value of [null, "", "NOPE", "toString"]) expect(isQueueTab(value)).toBe(false);
   });
 
   it("separates every way an action can end", () => {

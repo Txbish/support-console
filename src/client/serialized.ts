@@ -1,3 +1,4 @@
+import type { OrderView } from "@/agent/order-lookup";
 import type { CustomerRequest } from "@/requests/customer-view";
 import type { Queue } from "@/requests/queue";
 import type { ReviewDetail } from "@/requests/review-detail";
@@ -17,3 +18,4 @@ export type Detail = Serialized<ReviewDetail>;
 export type DetailAction = Detail["actions"][number];
 export type DetailOrder = Detail["orders"][number];
 export type CustomerRequestData = Serialized<CustomerRequest>;
+export type CustomerOrder = Serialized<OrderView>;

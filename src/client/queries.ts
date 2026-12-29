@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryFunctionContext } from
 import type { QueueTab } from "@/requests/queue";
 import {
   apiErrorCode,
+  askForPerson,
   fetchCustomerRequests,
   fetchDetail,
   fetchQueue,
@@ -77,6 +78,14 @@ export function useSubmitMessage() {
   return useMutation({
     mutationFn: submitMessage,
     // On failure too: the request may have been saved before the reply was lost.
+    onSettled: () => client.invalidateQueries({ queryKey: keys.customerRequests }),
+  });
+}
+
+export function useAskForPerson() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: askForPerson,
     onSettled: () => client.invalidateQueries({ queryKey: keys.customerRequests }),
   });
 }
