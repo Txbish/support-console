@@ -127,6 +127,7 @@ Thresholds are starting values and will live in config. If the LLM misreads a me
 - **Decision:** Base URL, key and model come from environment variables, through the AI SDK's OpenAI-compatible provider. This covers OpenRouter, Groq and Google AI Studio.
 - **Choice:** Google AI Studio with `gemini-3.5-flash-lite`. It passed all four live tests twice, at about 7 seconds a request.
 - **Rejected for now:** `gemini-3.8-flash` and `gemini-3.7-flash`. Both returned 503 "high demand" when tested on 30 December 2026. `gemini-3.6-flash` worked but took 9-12 seconds per reply.
+- **Free tiers are too small for the live concurrency test:** one request takes about 3 model calls and 4,000 tokens, so 20 at once need about 60 calls. Google's free tier allows 15 calls a minute (a burst of 20 had 15 rejected), OpenRouter's 20, and Groq's 10. Throttled runs go to a human, so nothing is refunded twice, but the test could end with no refund at all. Use a paid tier for the live site.
 - **Risk:** Google uses free-tier data to improve its products. That is fine for demo data, but real customers would need the paid tier.
 - **Why:** Safety doesn't depend on the model, so we can switch it freely.
 
@@ -222,7 +223,7 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 - **Why the row lock:** Without it, recovery could invalidate the attempt between the check and the commit.
 - **Recovery:** Expired runs are escalated, not retried. The reviewer sees the trace, including any action that already executed. This is simpler than retrying and fits the "escalate when in doubt" rule.
 - **Trigger:** A secret-protected endpoint, called every minute by an alwaysdata scheduled task. The queue only displays the result. Vercel's free plan allows schedules at most every 15 minutes, which is too slow.
-- **To verify:** Scheduled tasks work on alwaysdata's free plan.
+- **Confirmed:** alwaysdata's plan includes scheduled tasks. Still to check: that one can run every minute.
 - **Rejected for now:** RabbitMQ. It needs an always-on consumer, which Vercel functions and alwaysdata's free plan don't provide. A durable queue is the production choice.
 
 ### D39. Reset demo data
