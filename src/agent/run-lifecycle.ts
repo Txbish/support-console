@@ -17,7 +17,7 @@ const leaseHasExpired = () => lte(agentRuns.leaseExpiresAt, sql`clock_timestamp(
  * worker never starts, recovery still finds the run.
  */
 export async function createRun(
-  db: Db,
+  db: Db | Tx,
   request: { customerId: string; message: string; model: string },
 ): Promise<RunContext> {
   const { customerId, message, model } = request;

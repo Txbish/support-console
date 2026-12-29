@@ -1,11 +1,22 @@
 import { and, count, eq, gte, ne, or } from "drizzle-orm";
-import type { Tx } from "@/db/create-db";
+import type { Db, Tx } from "@/db/create-db";
 import { actions, orders, refunds, supportRequests } from "@/db/schema";
 import { AGENT_STOPPED_CATEGORY } from "@/domain/proposal";
 import { POLICY, type CustomerHistory } from "@/domain/policy";
 import type { RequestStatus } from "@/domain/request-status";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Refunds that count towards the frequent-refund flag. */
+export async function countRecentRefunds(db: Db | Tx, customerId: string, now: Date): Promise<number> {
+  const since = new Date(now.getTime() - POLICY.frequentRefundWindowDays * DAY_MS);
+  const [{ recentRefunds }] = await db
+    .select({ recentRefunds: count() })
+    .from(refunds)
+    .innerJoin(orders, eq(orders.id, refunds.orderId))
+    .where(and(eq(orders.customerId, customerId), gte(refunds.createdAt, since)));
+  return recentRefunds;
+}
 
 /** Call with the customer locked, or concurrent refunds can be missed. */
 export async function readHistory(
@@ -14,13 +25,7 @@ export async function readHistory(
   orderId: number,
   now: Date,
 ): Promise<CustomerHistory> {
-  const since = new Date(now.getTime() - POLICY.frequentRefundWindowDays * DAY_MS);
-  const [{ recentRefunds }] = await tx
-    .select({ recentRefunds: count() })
-    .from(refunds)
-    .innerJoin(orders, eq(orders.id, refunds.orderId))
-    .where(and(eq(orders.customerId, customerId), gte(refunds.createdAt, since)));
-
+  const recentRefunds = await countRecentRefunds(tx, customerId, now);
   const touchedByHumans = await tx
     .select({
       reviewStatus: actions.reviewStatus,

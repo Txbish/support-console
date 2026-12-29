@@ -1,4 +1,5 @@
-import { sql } from "drizzle-orm";
+import { DrizzleQueryError, sql } from "drizzle-orm";
+import { DatabaseError } from "pg";
 import type { Db, Tx } from "./create-db";
 import {
   actions,
@@ -74,8 +75,31 @@ async function insertPastRefund(tx: Tx, order: SeedOrder, now: Date) {
   });
 }
 
-/** Deletes everything and restores the demo data, as one transaction. */
+const DEADLOCK = "40P01";
+const MAX_RESET_ATTEMPTS = 3;
+
+const isDeadlock = (error: unknown) =>
+  error instanceof DrizzleQueryError &&
+  error.cause instanceof DatabaseError &&
+  error.cause.code === DEADLOCK;
+
+/**
+ * Deletes everything and restores the demo data, as one transaction.
+ *
+ * It locks whole tables, so it can deadlock with work in progress. Postgres
+ * cancels one side and nothing is half done, so trying again is safe.
+ */
 export async function resetDemoData(db: Db, now = new Date()): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await resetOnce(db, now);
+    } catch (error) {
+      if (!isDeadlock(error) || attempt === MAX_RESET_ATTEMPTS) throw error;
+    }
+  }
+}
+
+async function resetOnce(db: Db, now: Date): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`
       TRUNCATE customers, reviewers, orders, order_items, support_requests,

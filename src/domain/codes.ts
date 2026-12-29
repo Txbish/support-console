@@ -20,6 +20,7 @@ export const ERROR_CODES = [
   "RATE_LIMITED",
   "VALIDATION_FAILED",
   "UNAUTHORIZED",
+  "INTERNAL_ERROR",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
