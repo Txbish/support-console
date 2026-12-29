@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:live": "LIVE_AGENT=1 vitest run tests/live",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
@@ -16,6 +17,8 @@
     "db:down": "docker compose down"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.112",
+    "ai": "^7.1.22",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "pg": "^8.23.1",
