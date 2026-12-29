@@ -16,11 +16,11 @@ npm install
 cp .env.example .env.local
 npm run db:up       # start Postgres on port 5544
 npm run db:migrate
-npm run db:seed     # deletes all data, then loads the demo data
+npm run db:demo     # deletes all data, then loads the demo data and sample requests
 npm run dev
 ```
 
-The Needs review queue starts empty. To fill every queue with sample requests instead, run `npm run db:demo`. It also deletes all data first, and it doesn't need an LLM. "Reset demo data" in the app removes the samples.
+The samples fill every queue and don't need an LLM. "Reset demo data" in the app does the same as `npm run db:demo`. To start with an empty Needs review queue instead, run `npm run db:seed`.
 
 Set `SESSION_SECRET` and `RECOVERY_SECRET` in `.env.local`, using `openssl rand -hex 32` for each.
 
@@ -41,7 +41,7 @@ Open http://localhost:3000 and pick an account. To act as two reviewers at once,
 | `POST /api/review/actions/:id/approve` | Reviewer | Approve and execute |
 | `POST /api/review/actions/:id/reject` | Reviewer | Reject with a note |
 | `POST /api/review/requests/:id/resolve` | Reviewer | Settle a handoff or follow-up |
-| `POST /api/review/reset` | Reviewer | Restore the demo data |
+| `POST /api/review/reset` | Reviewer | Restore the demo data and sample requests |
 
 ## Recovering stuck runs
 
@@ -64,7 +64,7 @@ To check by hand, look for more than one row per order: `SELECT order_id, count(
 ## Deploy
 
 1. Create a Postgres database. Set `DATABASE_URL` and `DATABASE_URL_DIRECT`, with `?sslmode=verify-full`.
-2. Run `npm run db:migrate`, then `npm run db:demo` or `npm run db:seed`. Run migrations before every deployment that adds one.
+2. Run `npm run db:migrate`, then `npm run db:demo`. Run migrations before every deployment that adds one.
 3. On Vercel, set `DATABASE_URL`, `SESSION_SECRET`, `RECOVERY_SECRET`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. Set `regions` in `vercel.json` to one near the database.
 4. Run `vercel deploy --prod`.
 5. Schedule the recovery call above to run every minute.

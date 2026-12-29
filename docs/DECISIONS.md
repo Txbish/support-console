@@ -362,6 +362,7 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 ### D68. Sample requests load with their own command
 - **Decision:** `npm run db:demo` runs scripted requests through the real tools and policy, for extra customers.
 - **Why:** The seeded customers keep the clean history that automatic refunds depend on (D49), and resetting still leaves an empty queue.
+- **Changed by D85:** resetting now loads the samples too.
 
 ### D69. Icons are imported one file at a time
 - **Decision:** `src/components/icons.ts` lists the icons we use, from `@phosphor-icons/react/dist/ssr/*`.
@@ -445,3 +446,8 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 ### D84. The agent can explain the return window
 - **Decision:** The order tools return `returnWindow`: the 30-day rule and where that order stands in it. Code writes it, using the same check that flags a late refund. Limits on amounts stay hidden.
 - **Why:** Customers ask how long they have, and that used to need a person. Return windows are normally public. The amount limits aren't, and knowing them would help someone avoid a review.
+
+### D85. Resetting loads the sample requests too
+- **Decision:** "Reset demo data" does the same as `npm run db:demo`. The reset and the samples are one transaction, so a failure keeps the old data.
+- **Why:** An empty queue hides the review screen, which is the main part of the product. The samples belong to extra customers, so the others keep their clean history.
+- **Trade-off:** The reset locks the tables for a few seconds, so other pages wait.

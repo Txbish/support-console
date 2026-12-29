@@ -13,7 +13,7 @@ import * as resetRoute from "@/app/api/review/reset/route";
 import * as session from "@/app/api/session/route";
 import { resetDemoData } from "@/db/seed";
 import { browser, CookieJar, customer, post, reviewer, signInAs, withId } from "../helpers/api";
-import { countAllRefunds, readOutcome } from "../helpers/agent";
+import { readOutcome } from "../helpers/agent";
 import { completeRun, countRefunds, escalate, refund, startRun, times, waitForBlocked } from "../helpers/fixtures";
 import { calls, says, scriptedModel } from "../helpers/scripted-model";
 import { createTestDb } from "../helpers/test-db";
@@ -397,15 +397,25 @@ describe("review", () => {
 });
 
 describe("reset", () => {
-  it("restores the demo data and keeps people signed in", async () => {
-    const before = await countAllRefunds(pool);
+  it("restores the demo data with samples in every queue, and keeps people signed in", async () => {
     const { actionId, requestId } = await escalate(db, pool, "maria", refund(1044, 18900));
     await signInAs(reviewer("sam"));
     await approve(actionId);
     expect((await resetRoute.POST()).status).toBe(200);
-    expect(await countAllRefunds(pool)).toBe(before);
+    expect(await countRefunds(pool, 1044)).toBe(0);
     expect((await readOutcome(pool, requestId)).request).toBeUndefined();
+    const { rows } = await pool.query("SELECT DISTINCT status::text FROM support_requests ORDER BY 1");
+    expect(rows.map(({ status }) => status)).toEqual(["CLOSED", "FOLLOW_UP", "OPEN", "RESOLVED"]);
     expect((await queue()).status).toBe(200);
+  });
+
+  it("keeps the old data if the samples can't be loaded", async () => {
+    const { requestId } = await escalate(db, pool, "maria", refund(1044, 18900));
+    const failing = resetDemoData(db, new Date(), async () => {
+      throw new Error("Sample failed");
+    });
+    await expect(failing).rejects.toThrow("Sample failed");
+    expect((await readOutcome(pool, requestId)).request).toMatchObject({ status: "OPEN" });
   });
 
   it("tries again after a deadlock with work in progress", async () => {

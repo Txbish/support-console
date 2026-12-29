@@ -47,7 +47,7 @@ See [docs/DECISIONS.md](docs/DECISIONS.md) for the reasons.
 ## Evidence on Hand
 
 - Seeded customers, orders and past refunds in `src/db/seed-data.ts`.
-- Sample requests for every queue in `scripts/demo-scenarios.ts`, loaded with `npm run db:demo`. All of it is fictional.
+- Sample requests for every queue in `src/demo/scenarios.ts`, loaded with `npm run db:demo` or "Reset demo data". All of it is fictional.
 
 ## Product Principles
 

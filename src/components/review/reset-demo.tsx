@@ -39,6 +39,7 @@ export function ResetDemo() {
         <p role="status" className="text-lg font-bold">
           {reset.isError ? "Couldn't confirm the reset." : "Delete all requests, for everyone?"}
         </p>
+        <p className="mt-1 text-muted">This also loads fresh sample requests.</p>
         <div className="mt-4 flex flex-col gap-2">
           <Button
             variant="danger"

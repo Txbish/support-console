@@ -89,17 +89,21 @@ const isDeadlock = (error: unknown) =>
  * It locks whole tables, so it can deadlock with work in progress. Postgres
  * cancels one side and nothing is half done, so trying again is safe.
  */
-export async function resetDemoData(db: Db, now = new Date()): Promise<void> {
+export async function resetDemoData(
+  db: Db,
+  now = new Date(),
+  addMore?: (tx: Tx) => Promise<void>,
+): Promise<void> {
   for (let attempt = 1; ; attempt += 1) {
     try {
-      return await resetOnce(db, now);
+      return await resetOnce(db, now, addMore);
     } catch (error) {
       if (!isDeadlock(error) || attempt === MAX_RESET_ATTEMPTS) throw error;
     }
   }
 }
 
-async function resetOnce(db: Db, now: Date): Promise<void> {
+async function resetOnce(db: Db, now: Date, addMore?: (tx: Tx) => Promise<void>): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`
       TRUNCATE customers, reviewers, orders, order_items, support_requests,
@@ -125,5 +129,6 @@ async function resetOnce(db: Db, now: Date): Promise<void> {
       ),
     );
     for (const order of ORDERS) await insertPastRefund(tx, order, now);
+    await addMore?.(tx);
   });
 }

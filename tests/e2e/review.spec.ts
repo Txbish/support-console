@@ -392,6 +392,15 @@ test("a returning customer on a phone can pick an order without losing their mes
   await expect(field).toHaveValue("Order 1044 (Espresso machine): It arrived broken.");
 });
 
+test("resetting fills the queue with sample requests", async ({ enter }) => {
+  const sam = await enter("Sam Taylor");
+  await expect(sam.getByText("Hannah Fischer")).toHaveCount(0);
+  await sam.getByRole("button", { name: "Reset demo data" }).click();
+  await sam.getByRole("button", { name: "Delete and reset" }).click();
+  await expect(sam.getByText("Hannah Fischer").first()).toBeVisible();
+  await expect(sam.getByRole("button", { name: "Delete and reset" })).toHaveCount(0);
+});
+
 test("a request removed by a reset says so, and keeps saying so", async ({ enter }) => {
   const { requestId } = await escalateRefund();
   const sam = await enter("Sam Taylor", `/review/${requestId}`);
