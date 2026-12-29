@@ -23,6 +23,8 @@ export interface CustomerHistory {
   orderPreviouslyRejected: boolean;
   /** A human already settled something on this order, such as a replacement. */
   orderPreviouslyHandled: boolean;
+  /** What the customer asked for was refused, so this may be the agent's own idea. */
+  refusedInThisRequest: boolean;
 }
 
 export type PolicyDecision =
@@ -46,9 +48,9 @@ export function checkGuardrails(
   }
   if (order.refundedPence > 0) return "ORDER_ALREADY_REFUNDED";
   if (order.status === "CANCELLED") return "ORDER_ALREADY_CANCELLED";
+  if (action.amountPence > order.paidPence) return "REFUND_EXCEEDS_PAYMENT";
   // Refunding without cancelling would send the goods out for free.
   if (order.status === "PLACED") return "ORDER_NOT_SHIPPED";
-  if (action.amountPence > order.paidPence) return "REFUND_EXCEEDS_PAYMENT";
   return null;
 }
 
@@ -60,21 +62,24 @@ const CATEGORY_FLAGS = {
   OTHER: "UNCLEAR_REASON",
 } as const satisfies Record<string, RiskFlag | null>;
 
+/** Null until the order is delivered. */
+export const daysSinceDelivery = ({ deliveredAt }: Pick<Order, "deliveredAt">, now: Date): number | null =>
+  deliveredAt && (now.getTime() - deliveredAt.getTime()) / DAY_MS;
+
+export const isPastReturnWindow = (order: Pick<Order, "deliveredAt">, now: Date): boolean =>
+  (daysSinceDelivery(order, now) ?? 0) > POLICY.returnWindowDays;
+
 function refundRiskFlags(
   order: Order,
   proposal: Extract<Proposal, { type: "REFUND" }>,
   now: Date,
 ): (RiskFlag | null | false)[] {
-  const daysSinceDelivery =
-    order.deliveredAt && (now.getTime() - order.deliveredAt.getTime()) / DAY_MS;
   return [
     proposal.amountPence > POLICY.refundLimitPence && "AMOUNT_OVER_LIMIT",
     // An order can only be refunded once, so a wrong partial amount is permanent.
     proposal.amountPence < order.paidPence && "PARTIAL_REFUND",
-    daysSinceDelivery === null && "NOT_DELIVERED",
-    daysSinceDelivery !== null &&
-      daysSinceDelivery > POLICY.returnWindowDays &&
-      "OUTSIDE_RETURN_WINDOW",
+    order.deliveredAt === null && "NOT_DELIVERED",
+    isPastReturnWindow(order, now) && "OUTSIDE_RETURN_WINDOW",
     CATEGORY_FLAGS[proposal.category],
   ];
 }
@@ -99,6 +104,7 @@ export function findRiskFlags(
     history.orderPreviouslyRejected && "PREVIOUSLY_REJECTED",
     history.orderPreviouslyHandled && "PREVIOUSLY_HANDLED",
     proposal.isUnsure && "AGENT_UNSURE",
+    history.refusedInThisRequest && "TRIED_AFTER_REFUSAL",
   ];
   return flags.filter((flag): flag is RiskFlag => Boolean(flag));
 }

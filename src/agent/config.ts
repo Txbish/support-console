@@ -6,9 +6,10 @@ export const AGENT = {
   maxSteps: 8,
   /** One reply can hold many calls, so steps alone don't limit them. */
   maxToolCalls: 15,
-  maxRetries: 2,
+  /** Waits of 2, 4, 8 and 16 seconds, to outlast most per-minute rate limits. */
+  maxRetries: 4,
   /** One model reply and its tool calls, including retries. */
-  stepTimeoutMs: 30_000,
+  stepTimeoutMs: 60_000,
   runTimeoutMs: 90_000,
   /** A run can miss two heartbeats before it counts as dead. */
   leaseSeconds: 45,

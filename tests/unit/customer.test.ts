@@ -7,6 +7,8 @@ const mug: OrderSummary = {
   status: "DELIVERED",
   paidPence: 2800,
   refundedPence: 0,
+  canStillAskFor: "a refund",
+  returnWindow: "30 days from delivery, 5 days left",
   placedOn: "2026-12-01",
   shippedOn: "2026-12-03",
   deliveredOn: "2026-12-05",

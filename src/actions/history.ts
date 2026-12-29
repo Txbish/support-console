@@ -23,6 +23,7 @@ export async function readHistory(
   tx: Tx,
   customerId: string,
   orderId: number,
+  requestId: string,
   now: Date,
 ): Promise<CustomerHistory> {
   const recentRefunds = await countRecentRefunds(tx, customerId, now);
@@ -42,7 +43,25 @@ export async function readHistory(
     orderAwaitingReview: outcomes.includes("AWAITING"),
     orderPreviouslyRejected: outcomes.includes("REJECTED"),
     orderPreviouslyHandled: outcomes.includes("HANDLED"),
+    refusedInThisRequest: await wasRefused(tx, requestId, orderId),
   };
+}
+
+/**
+ * ORDER_NOT_SHIPPED doesn't count: cancelling is then the right way to return
+ * the money, and gives the customer what they asked for.
+ */
+async function wasRefused(tx: Tx, requestId: string, orderId: number): Promise<boolean> {
+  const refusals = await tx.$count(
+    actions,
+    and(
+      eq(actions.requestId, requestId),
+      eq(actions.orderId, orderId),
+      eq(actions.decision, "REFUSE"),
+      ne(actions.errorCode, "ORDER_NOT_SHIPPED"),
+    ),
+  );
+  return refusals > 0;
 }
 
 /**

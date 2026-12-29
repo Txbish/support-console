@@ -40,6 +40,7 @@ export const RISK_FLAGS = [
   "WRONG_ITEM_CLAIM",
   "UNCLEAR_REASON",
   "AGENT_UNSURE",
+  "TRIED_AFTER_REFUSAL",
 ] as const;
 export type RiskFlag = (typeof RISK_FLAGS)[number];
 

@@ -130,6 +130,7 @@ const RISK_REASONS: Record<Exclude<RiskFlag, "AMOUNT_OVER_LIMIT">, Reason> = {
   WRONG_ITEM_CLAIM: { source: "agent", text: "Customer says they got the wrong item" },
   UNCLEAR_REASON: { source: "agent", text: "The customer's reason isn't clear" },
   AGENT_UNSURE: { source: "agent", text: "The agent was unsure" },
+  TRIED_AFTER_REFUSAL: { source: "records", text: "The agent's first attempt was refused, so check the customer asked for this" },
 };
 
 const hasReason = (flag: string): flag is keyof typeof RISK_REASONS => Object.hasOwn(RISK_REASONS, flag);

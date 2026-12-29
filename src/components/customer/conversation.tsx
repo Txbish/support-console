@@ -43,9 +43,14 @@ function Reply({ request, orders, isNew, isLatest }: {
         {reply && (
           <div className="max-w-[60ch] text-lg break-words whitespace-pre-wrap">
             {isNew && (
-              <span aria-hidden>
-                <TextLoader text={reply} variant="cascade" color="currentColor" speed={1.6} />
-              </span>
+              <div aria-hidden data-testid="animated-reply">
+                {/* The loader drops line breaks, so each line gets its own. */}
+                {reply.split("\n").map((line, index) => (
+                  <div key={index} className="min-h-lh">
+                    {line.trim() !== "" && <TextLoader text={line} variant="cascade" color="currentColor" speed={1.6} />}
+                  </div>
+                ))}
+              </div>
             )}
             {/* The animated text isn't readable by a screen reader, so this copy is. */}
             <p className={isNew ? "sr-only" : ""}>{reply}</p>

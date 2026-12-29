@@ -2,6 +2,8 @@ import { and, desc, eq, ne } from "drizzle-orm";
 import type { Db } from "@/db/create-db";
 import { orderItems, orders } from "@/db/schema";
 import { failure, type Failure } from "@/domain/codes";
+import { checkGuardrails } from "@/domain/policy";
+import { describeReturnWindow } from "./return-window";
 
 /** The newest orders are enough to find the one a customer means. */
 const MAX_LISTED_ORDERS = 25;
@@ -11,11 +13,21 @@ const isoDate = (date: Date | null) => date?.toISOString().slice(0, 10) ?? null;
 type OrderRow = typeof orders.$inferSelect;
 type ItemRow = Pick<typeof orderItems.$inferSelect, "orderId" | "name" | "quantity" | "unitPricePence">;
 
-const toOrderView = (order: OrderRow, items: readonly ItemRow[]) => ({
+/** What the hard rules still allow, in words the agent can repeat. A person may still need to approve it. */
+function canStillAskFor(order: OrderRow): "a cancellation" | "a refund" | "neither a cancellation nor a refund" {
+  const isAllowed = (type: "CANCELLATION" | "REFUND") =>
+    checkGuardrails(order, { type, amountPence: order.paidPence }) === null;
+  if (isAllowed("CANCELLATION")) return "a cancellation";
+  return isAllowed("REFUND") ? "a refund" : "neither a cancellation nor a refund";
+}
+
+const toOrderView = (order: OrderRow, items: readonly ItemRow[], now = new Date()) => ({
   orderId: order.id,
   status: order.status,
   paidPence: order.paidPence,
   refundedPence: order.refundedPence,
+  canStillAskFor: canStillAskFor(order),
+  returnWindow: describeReturnWindow(order, now),
   placedOn: isoDate(order.placedAt),
   shippedOn: isoDate(order.shippedAt),
   deliveredOn: isoDate(order.deliveredAt),

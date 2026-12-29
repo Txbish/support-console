@@ -89,7 +89,7 @@ async function decideAndExecute(
     ? decide(
         order,
         proposal,
-        await readHistory(tx, context.customerId, order.id, now),
+        await readHistory(tx, context.customerId, order.id, context.requestId, now),
         now,
       )
     : { decision: "REFUSE", code: "ORDER_NOT_FOUND" };

@@ -26,6 +26,7 @@ const cleanHistory: CustomerHistory = {
   orderAwaitingReview: false,
   orderPreviouslyRejected: false,
   orderPreviouslyHandled: false,
+  refusedInThisRequest: false,
 };
 const auto = { decision: "AUTO_EXECUTE" };
 const refuse = (code: string) => ({ decision: "REFUSE", code });
@@ -47,6 +48,7 @@ describe("refunds", () => {
     ["agent unsure", {}, refund(1, 5000, { isUnsure: true }), {}, escalate("AGENT_UNSURE")],
     ["more than was paid", {}, refund(1, 5001), {}, refuse("REFUND_EXCEEDS_PAYMENT")],
     ["already refunded", { refundedPence: 1 }, refund(1, 5000), {}, refuse("ORDER_ALREADY_REFUNDED")],
+    ["more than was paid, not shipped yet", { status: "PLACED", deliveredAt: null }, refund(1, 5001), {}, refuse("REFUND_EXCEEDS_PAYMENT")],
     ["not shipped yet", { status: "PLACED", deliveredAt: null }, refund(1, 5000), {}, refuse("ORDER_NOT_SHIPPED")],
   ])("%s", (_name, order, proposal, history, expected) => {
     expect(

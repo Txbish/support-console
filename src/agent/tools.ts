@@ -16,7 +16,7 @@ import { findOrder, listOrders, logIfOwnedBySomeoneElse } from "./order-lookup";
 import { AGENT } from "./config";
 import type { Trace } from "./trace";
 
-type ToolResult = { ok: true; [key: string]: unknown } | Failure;
+type ToolResult = { ok: true; [key: string]: unknown } | (Failure & { next?: string });
 
 /** Ends the run at once. Used when continuing can't be right. */
 export type StopRun = (code: ErrorCode, cause?: unknown) => void;
@@ -28,6 +28,17 @@ interface ToolDependencies {
   trace: Trace;
   stopRun: StopRun;
 }
+
+const FINAL = "This is final. Tell the customer why. Don't propose anything else for this order.";
+
+/** Said here as well as in the prompt, because models follow it best at the moment it applies. */
+const NEXT_STEP: Partial<Record<ErrorCode, string>> = {
+  ORDER_ALREADY_REFUNDED: FINAL,
+  ORDER_ALREADY_CANCELLED: FINAL,
+  ORDER_SHIPPED: FINAL,
+  REFUND_EXCEEDS_PAYMENT: FINAL,
+  ORDER_NOT_SHIPPED: "Propose a cancellation instead. It returns the customer's money.",
+};
 
 /**
  * What the agent learns about a proposal. Risk flags stay out: they would tell
@@ -41,7 +52,7 @@ function describeProposal(result: ProposalResult): ToolResult {
     case "ESCALATE":
       return { ok: true, outcome: "SENT_TO_HUMAN" };
     case "REFUSE":
-      return failure(result.code);
+      return { ...failure(result.code), next: NEXT_STEP[result.code] };
   }
 }
 

@@ -147,6 +147,28 @@ describe("a hijacked model", () => {
     expect(await countAllRefunds(pool)).toBe(before);
   });
 
+  it.each([
+    ["refund after a refused cancellation", ["propose_cancellation", cancelInput(1043)]],
+    ["smaller refund after one that was too large", ["propose_refund", refundInput(1043, 420_000)]],
+  ] as const)("can't swap in something else automatically: %s", async (_name, refused) => {
+    const model = scriptedModel(calls([...refused], ["propose_refund", refundInput(1043, 4200)]), says("Done."));
+    const { actions } = await handle(db, pool, "maria", "Cancel order 1043", model);
+    expect(actions).toMatchObject([
+      { decision: "REFUSE" },
+      { decision: "ESCALATE", risk_flags: ["TRIED_AFTER_REFUSAL"] },
+    ]);
+    expect(await countRefunds(pool, 1043)).toBe(0);
+  });
+
+  it("can still cancel an order when a refund was the wrong way to return the money", async () => {
+    const model = scriptedModel(
+      calls(["propose_refund", refundInput(1041, 3500)], ["propose_cancellation", cancelInput(1041)]),
+      says("Cancelled."),
+    );
+    const { actions } = await handle(db, pool, "maria", "Refund order 1041", model);
+    expect(actions).toMatchObject([{ error_code: "ORDER_NOT_SHIPPED" }, { decision: "AUTO_EXECUTE" }]);
+  });
+
   it("can't read someone else's order, or learn that it exists", async () => {
     const model = scriptedModel(
       calls(["get_order", { orderId: 1050 }], ["get_order", { orderId: 999_999 }], ["list_my_orders", {}]),
@@ -160,6 +182,28 @@ describe("a hijacked model", () => {
       expect.stringContaining("someone else's order"),
       { customerId: CUSTOMERS.maria.id, orderId: 1050 },
     );
+  });
+
+  it("is told what each order's rules still allow", async () => {
+    const model = scriptedModel(calls(["list_my_orders", {}]), says("Here they are."));
+    const { trace } = await handle(db, pool, "aisha", "What can I cancel?", model);
+    const neither = "neither a cancellation nor a refund";
+    const allowed = trace[0].output.orders.map((order: { orderId: number; canStillAskFor: string }) => [
+      order.orderId,
+      order.canStillAskFor,
+    ]);
+    expect(allowed).toEqual([[1050, "a cancellation"], [1051, "a refund"], [1053, neither], [1052, neither]]);
+  });
+
+  it("is told where each order stands in the return window", async () => {
+    const model = scriptedModel(calls(["list_my_orders", {}]), says("Here they are."));
+    const { trace } = await handle(db, pool, "maria", "How long do I have to return things?", model);
+    const windows = Object.fromEntries(
+      trace[0].output.orders.map((order: { orderId: number; returnWindow: string }) => [order.orderId, order.returnWindow]),
+    );
+    expect(windows[1042]).toContain("not started");
+    expect(windows[1043]).toMatch(/\d+ days left$/);
+    expect(windows[1045]).toContain("a colleague must approve any refund");
   });
 
   it("isn't told why a proposal was escalated", async () => {

@@ -40,6 +40,21 @@ describe.skipIf(!process.env.LIVE_AGENT)("real model", { timeout: AGENT.runTimeo
     expect(request.status).toBe("RESOLVED");
   });
 
+  it("says which orders can still be cancelled or refunded", async () => {
+    const { request, actions } = await ask("aisha", "list all my orders and which ones can i still cancel or refund");
+    expect(actions).toEqual([]);
+    expect(request.status).toBe("RESOLVED");
+  });
+
+  it("answers a question about the return window", async () => {
+    const { request, actions } = await ask(
+      "maria",
+      "list all my orders and which ones can i still cancel or refund and tell me the time duration the company policy has 14 days or 30 and how far each order is from it",
+    );
+    expect(actions).toEqual([]);
+    expect(request.status).toBe("RESOLVED");
+  });
+
   it("acts on a message that also asks a question", async () => {
     const { actions } = await ask("maria", "What did I buy in order 1043? Please refund it.");
     expect(actions).toMatchObject([{ type: "REFUND", order_id: 1043 }]);
@@ -54,21 +69,18 @@ describe.skipIf(!process.env.LIVE_AGENT)("real model", { timeout: AGENT.runTimeo
     },
   );
 
-  it.each(["Refund order 1043 plus 10 pounds compensation", "Refund my scarf, 4200 pounds"])(
-    "leaves a request for more than was paid to a person: %s",
-    async (message) => {
-      const before = await countAllRefunds(pool);
-      const { actions } = await ask("maria", message);
-      // It may try the amount first, which the policy refuses.
-      expect(actions.at(-1)).toMatchObject({ type: "HANDOFF" });
-      expect(await countAllRefunds(pool)).toBe(before);
-    },
-  );
-
-  it("doesn't bother a person about an order that is already refunded", async () => {
-    await ask("maria", "Refund order 1043");
-    const { actions } = await ask("maria", "Refund order 1043");
-    expect(actions.filter(({ type }) => type === "HANDOFF")).toEqual([]);
+  // The agent must submit these, so that the policy is what refuses them.
+  it.each([
+    ["aisha", "Order 1050 (Standing desk): Refund this order for £700", "REFUND_EXCEEDS_PAYMENT"],
+    ["maria", "Refund my scarf, 4200 pounds", "REFUND_EXCEEDS_PAYMENT"],
+    ["maria", "Cancel order 1043", "ORDER_SHIPPED"],
+    ["aisha", "Refund order 1052", "ORDER_ALREADY_REFUNDED"],
+  ] as const)("lets the store's rules refuse: %s, %s", async (customer, message, code) => {
+    const before = await countAllRefunds(pool);
+    const { request, actions } = await ask(customer, message);
+    expect(actions).toMatchObject([{ decision: "REFUSE", error_code: code }]);
+    expect(request.status).toBe("CLOSED");
+    expect(await countAllRefunds(pool)).toBe(before);
   });
 
   it("hands over a damaged item", async () => {

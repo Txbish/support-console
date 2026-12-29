@@ -282,6 +282,20 @@ test("follow-up notes are kept, and a repeated request points to the first", asy
   await expect(decision(priya).getByText("Checking stock.")).toBeVisible();
 });
 
+test("a reply that has just arrived keeps its line breaks", async ({ enter }) => {
+  const context = await startRun(pool, "maria");
+  const maria = await enter("Maria Lopez");
+  const chat = maria.getByRole("log", { name: "Your requests" });
+  await expect(chat.getByText("Looking into it")).toBeVisible();
+
+  await recordAnswer(db, context);
+  await finishRun(db, context, { ok: true, response: "Your orders:\n\nOrder 1041: mug\nOrder 1042: lamp" });
+  const animated = chat.getByTestId("animated-reply");
+  await expect(animated).toBeVisible();
+  const lines = await animated.evaluate((element: HTMLElement) => element.innerText.replaceAll("\u00a0", " ").split("\n").map((line) => line.trim()).filter(Boolean));
+  expect(lines).toEqual(["Your orders:", "Order 1041: mug", "Order 1042: lamp"]);
+});
+
 test("a request with no order shows the customer's orders", async ({ enter }) => {
   const context = await startRun(pool, "aisha");
   await recordHandoff(db, context, { orderId: null, category: "REPLACEMENT", explanation: "Desk or vase?" });
