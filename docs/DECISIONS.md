@@ -324,3 +324,32 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 
 ### D59. Resetting the demo retries after a deadlock
 - **Why:** It locks whole tables while agents may be working. Postgres cancels one side cleanly, so trying again is safe.
+
+## 11. Found while building phase 5
+
+### D60. The screen remembers which facts the reviewer read
+- **Decision:** Polling updates the order on screen, but Approve sends the version first shown. If the order changes, Approve is disabled until the reviewer confirms they've checked what changed.
+- **Why:** Sending the latest polled version would defeat D31: a change that arrived a second before the click would count as "seen".
+
+### D61. A lost reply is reported as unknown, not failed
+- **Decision:** After a timeout, dropped connection or server error, the screen says it doesn't know whether the decision was saved, and keeps checking.
+- **Why:** The refund may have gone through. Trying again is safe because of D12.
+- **Related:** If polling fails, the page says how old its data is. Decisions are never queued to send later.
+
+### D62. Actions that became impossible lose their Approve button
+- **Decision:** The UI runs the same `checkGuardrails` as the server. The server still decides.
+- **Why:** A button saying "Approve and refund £189.00" would be untrue if the order is already refunded.
+
+### D63. Buttons predict what happens to the request
+- **Decision:** Labels use the same `deriveRequestStatus` as the server, e.g. "Reject and close request" or "Reject, request stays open".
+- **Why:** Rejecting one of two actions doesn't close the request, so a fixed label would be wrong.
+
+### D64. The review page is read from one database snapshot
+- **Why:** Separate reads during an approval could show a pending action beside an order that is already refunded.
+
+### D65. Tabs in one browser share a sign-in
+- **Decision:** Each page checks its account every 3 seconds and reloads if another tab changed it. The sign-in page says to use two browsers.
+- **Known limit:** For up to 3 seconds, a decision could be recorded under the new account.
+
+### D66. Browser tests run real Chrome against a production build
+- **Decision:** Playwright, with a separate browser per person and its own database. The main test holds both approvals until both are sent, then releases them together.

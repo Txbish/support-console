@@ -7,7 +7,8 @@ Ordered by risk: the pass/fail requirements come first. Each phase ends with a c
 - **Phase 2:** done on `feat/safe-execution`, which builds on phase 1.
 - **Phase 3:** done on `feat/agent`, which builds on phase 2. `npm run test:live` passes with the real model.
 - **Phase 4:** done on `feat/api`, which builds on phase 3.
-- **Next:** phase 5.
+- **Phase 5:** done on `feat/ui`. `npm run test:e2e` covers the two-browser test.
+- **Next:** phase 6.
 
 ## 1. Foundation
 - Scaffold Next.js, Drizzle, Zod, Vitest and Docker Postgres

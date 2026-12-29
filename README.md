@@ -21,6 +21,8 @@ Set `SESSION_SECRET` and `RECOVERY_SECRET` in `.env.local`, using `openssl rand 
 
 The agent needs an LLM. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `.env.local` for any OpenAI-compatible provider.
 
+Open http://localhost:3000 and pick an account. To act as two reviewers at once, use two browsers or a private window, because tabs share a sign-in.
+
 ## API
 
 | Route | Who | Purpose |
@@ -47,6 +49,7 @@ curl -fsS -X POST -H "Authorization: Bearer $RECOVERY_SECRET" https://<host>/api
 
 ```bash
 npm test            # needs npm run db:up; uses a separate test database
+npm run build && npm run test:e2e   # two reviewers in real browsers; needs Chrome and npm run db:up
 npm run test:live   # tries the real LLM on the example requests
 npm run typecheck
 npm run lint
