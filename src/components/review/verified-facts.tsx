@@ -1,5 +1,5 @@
 import type { Detail, DetailOrder } from "@/client/serialized";
-import { ArrowUUpLeftIcon, CreditCardIcon, DatabaseIcon, PackageIcon, ProhibitIcon, TruckIcon, WarningIcon, type Icon } from "@/components/icons";
+import { ArrowUUpLeftIcon, CaretRightIcon, CreditCardIcon, DatabaseIcon, PackageIcon, ProhibitIcon, TruckIcon, WarningIcon, type Icon } from "@/components/icons";
 import type { RiskFlag } from "@/domain/codes";
 import { POLICY } from "@/domain/policy";
 import { elapsed, formatDate, money } from "@/presentation/format";
@@ -98,6 +98,52 @@ function OrderFacts({ order, now, hasFlag }: { order: DetailOrder; now: number; 
   );
 }
 
+function orderState(order: DetailOrder, now: number): string {
+  if (order.status === "DELIVERED" && order.deliveredAt) return `Delivered ${elapsed(order.deliveredAt, now)} ago`;
+  return ORDER_STATUS[order.status];
+}
+
+const OrderRows = ({ orders, now }: { orders: DetailOrder[]; now: number }) => (
+  <ul className="divide-y-2 divide-line">
+    {orders.map((order) => (
+      <li key={order.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2.5">
+        <span className="font-bold tabular-nums">Order {order.id}</span>
+        <span className="min-w-0 flex-1 basis-40 break-words">
+          {order.items.map((item) => `${item.quantity} × ${item.name}`).join(", ")}
+        </span>
+        <span className="text-sm text-muted">
+          {orderState(order, now)}
+          {order.refundedPence > 0 && `, ${money(order.refundedPence)} refunded`}
+        </span>
+        <span className="font-bold tabular-nums">{money(order.paidPence)}</span>
+      </li>
+    ))}
+  </ul>
+);
+
+/** Open when nothing is linked, because then these are the only order facts there are. */
+function OtherOrders({ request, now }: { request: Detail; now: number }) {
+  const { orders, otherOrders } = request;
+  if (orders.length === 0) {
+    return (
+      <div>
+        <h3 className="font-bold">No order was linked. This customer&apos;s recent orders:</h3>
+        {otherOrders.length > 0 ? <OrderRows orders={otherOrders} now={now} /> : <p>They have no orders.</p>}
+      </div>
+    );
+  }
+  if (otherOrders.length === 0) return null;
+  return (
+    <details className="group/orders">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl font-bold hover:text-tomato-deep">
+        <CaretRightIcon aria-hidden weight="bold" className="size-4 shrink-0 transition-transform duration-300 ease-spring group-open/orders:rotate-90" />
+        Other orders ({otherOrders.length})
+      </summary>
+      <OrderRows orders={otherOrders} now={now} />
+    </details>
+  );
+}
+
 function CustomerFacts({ customer, isFrequent }: { customer: Detail["customer"]; isFrequent: boolean }) {
   return (
     <dl className="flex flex-wrap gap-x-10 gap-y-3">
@@ -129,10 +175,10 @@ export function VerifiedFacts({ request, now }: { request: Detail; now: number }
       icon={<DatabaseIcon aria-hidden weight="duotone" className="size-6 text-leaf" />}
     >
       <div className="space-y-7 pt-1">
-        {orders.length === 0 && <p>The agent didn&apos;t link this request to one of the customer&apos;s orders.</p>}
         {orders.map((order) => (
           <OrderFacts key={order.id} order={order} now={now} hasFlag={hasFlag} />
         ))}
+        <OtherOrders request={request} now={now} />
         <CustomerFacts customer={customer} isFrequent={hasFlag("FREQUENT_REFUNDS")} />
       </div>
     </CaseSection>

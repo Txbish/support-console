@@ -414,3 +414,8 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 - **What held:** No refund broke a money rule, whatever the message said.
 - **Fixed in the instructions:** It promised that someone would "get back to you", which the app can't do. It promised a refund if an item broke later. It sent repeats of a finished refund to a person. It treated "Refund order 1043" as unclear on some tries, which decided between an automatic refund and a review. It read "4200 pounds" as £42.
 - **Limit:** These are instructions, so the model can still slip. The live tests cover the ones that involve money.
+
+### D79. Reviewers see all of the customer's recent orders
+- **Problem:** When the agent links no order (D75), the page had no order facts, just when the reviewer needed them most.
+- **Decision:** Code lists the customer's 10 newest other orders. The list is open when no order is linked, and collapsed otherwise in case the agent linked the wrong one.
+- **Why the agent doesn't pick:** A wrong guess would appear under "Verified facts".

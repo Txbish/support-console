@@ -66,6 +66,7 @@ const request = (actions: DetailAction[], extra: Partial<Detail> = {}): Detail =
   handledBy: null,
   customer: { name: "Maria Lopez", email: "maria@example.com", recentRefunds: 0 },
   orders: [order()],
+  otherOrders: [],
   actions,
   run: null,
   ...extra,

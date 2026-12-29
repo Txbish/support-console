@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, isNotNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, ne, notInArray, or } from "drizzle-orm";
 import { countRecentRefunds } from "@/actions/history";
 import type { Db, Tx } from "@/db/create-db";
 import {
@@ -16,6 +16,19 @@ import { POLICY } from "@/domain/policy";
 
 const isPresent = <T>(value: T | null): value is T => value !== null;
 
+/** The agent may have linked no order, or the wrong one, so show what else it could be. */
+async function readOtherOrders(db: Tx, customerId: string, linkedIds: number[]) {
+  const rows = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(and(eq(orders.customerId, customerId), notInArray(orders.id, linkedIds)))
+    .orderBy(desc(orders.placedAt), desc(orders.id))
+    .limit(MAX_OTHER_ORDERS);
+  const ids = rows.map(({ id }) => id);
+  const found = await readOrders(db, ids);
+  return found.toSorted((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+}
+
 /** Each order's facts and `version` come from one row, so they always match. */
 async function readOrders(db: Tx, orderIds: number[]) {
   const rows = await db.select().from(orders).where(inArray(orders.id, orderIds)).orderBy(asc(orders.id));
@@ -30,6 +43,7 @@ async function readOrders(db: Tx, orderIds: number[]) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_RELATED = 5;
+const MAX_OTHER_ORDERS = 10;
 
 /**
  * This customer's other requests that a person is dealing with, or recently did.
@@ -125,6 +139,7 @@ async function readSnapshot(db: Tx, requestId: string, now: Date) {
     related: await readRelated(db, request, now),
     customer: { name: customer.name, email: customer.email, recentRefunds },
     orders: await readOrders(db, orderIds),
+    otherOrders: await readOtherOrders(db, customer.id, orderIds),
     actions: requestActions.map((action) => ({
       id: action.id,
       type: action.type,

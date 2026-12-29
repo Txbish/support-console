@@ -117,6 +117,19 @@ describe("resolve", () => {
     ]);
   });
 
+  it("lists the customer's other orders, newest first, and nobody else's", async () => {
+    const context = await startRun(pool, "maria");
+    await recordHandoff(db, context, { orderId: null, category: "UNCLEAR", explanation: "Which order?" });
+    const unlinked = await readReviewDetail(db, context.requestId);
+    expect(unlinked?.orders).toEqual([]);
+    expect(unlinked?.otherOrders.map(({ id }) => id)).toEqual([1041, 1042, 1043, 1044, 1045]);
+    expect(unlinked?.otherOrders[0].items).toMatchObject([{ name: "Canvas tote bag" }]);
+
+    const linked = await readReviewDetail(db, await handOff());
+    expect(linked?.orders.map(({ id }) => id)).toEqual([1051]);
+    expect(linked?.otherOrders.map(({ id }) => id)).toEqual([1050, 1053, 1052]);
+  });
+
   it("shows the customer's other requests that a person has or had", async () => {
     const [open, handled, current] = [await handOff(), await handOff(), await handOff()];
     await resolve(handled, "OPEN", "RESOLVED");

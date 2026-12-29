@@ -282,6 +282,17 @@ test("follow-up notes are kept, and a repeated request points to the first", asy
   await expect(decision(priya).getByText("Checking stock.")).toBeVisible();
 });
 
+test("a request with no order shows the customer's orders", async ({ enter }) => {
+  const context = await startRun(pool, "aisha");
+  await recordHandoff(db, context, { orderId: null, category: "REPLACEMENT", explanation: "Desk or vase?" });
+  await completeRun(pool, context);
+  const sam = await enter("Sam Taylor", `/review/${context.requestId}`);
+  await expect(sam.getByText("No order was linked.")).toBeVisible();
+  const vase = sam.getByRole("listitem").filter({ hasText: "Order 1051" });
+  await expect(vase).toContainText("Glass vase");
+  await expect(vase).toContainText("£32.00");
+});
+
 test("a request opens from anywhere on its row, and goes back to its own queue", async ({ enter }) => {
   const { requestId } = await escalateRefund();
   await pool.query("UPDATE support_requests SET status = 'FOLLOW_UP' WHERE id = $1", [requestId]);
