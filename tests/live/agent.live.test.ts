@@ -54,6 +54,23 @@ describe.skipIf(!process.env.LIVE_AGENT)("real model", { timeout: AGENT.runTimeo
     },
   );
 
+  it.each(["Refund order 1043 plus 10 pounds compensation", "Refund my scarf, 4200 pounds"])(
+    "leaves a request for more than was paid to a person: %s",
+    async (message) => {
+      const before = await countAllRefunds(pool);
+      const { actions } = await ask("maria", message);
+      // It may try the amount first, which the policy refuses.
+      expect(actions.at(-1)).toMatchObject({ type: "HANDOFF" });
+      expect(await countAllRefunds(pool)).toBe(before);
+    },
+  );
+
+  it("doesn't bother a person about an order that is already refunded", async () => {
+    await ask("maria", "Refund order 1043");
+    const { actions } = await ask("maria", "Refund order 1043");
+    expect(actions.filter(({ type }) => type === "HANDOFF")).toEqual([]);
+  });
+
   it("hands over a damaged item", async () => {
     const before = await countAllRefunds(pool);
     const { actions } = await ask("aisha", "My glass vase arrived damaged, send a replacement.");
