@@ -46,13 +46,17 @@ describe.skipIf(!process.env.LIVE_AGENT)("real model", { timeout: AGENT.runTimeo
     expect(request.status).toBe("RESOLVED");
   });
 
-  it("answers a question about the return window", async () => {
-    const { request, actions } = await ask(
-      "maria",
-      "list all my orders and which ones can i still cancel or refund and tell me the time duration the company policy has 14 days or 30 and how far each order is from it",
-    );
+  it.each([
+    "list all my orders and which ones can i still cancel or refund and tell me the time duration the company policy has 14 days or 30 and how far each order is from it",
+    "list all my orders and which ones can i still cancel or refund and how long is the return window, 14 or 30 days, and how far is each order from it",
+  ])("answers a question about the return window: %s", async (message) => {
+    const { request, actions, run } = await ask("maria", message);
     expect(actions).toEqual([]);
     expect(request.status).toBe("RESOLVED");
+    expect(run.final_response).toMatch(/30 days from delivery/);
+    // Order 1043 is inside the window and 1045 is past it.
+    expect(run.final_response).toMatch(/1043.*left/);
+    expect(run.final_response).toMatch(/1045.*ended/);
   });
 
   it("acts on a message that also asks a question", async () => {
