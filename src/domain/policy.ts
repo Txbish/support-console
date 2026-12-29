@@ -35,7 +35,7 @@ export type PolicyDecision =
  * action executes, so a human can't override them.
  */
 export function checkGuardrails(
-  order: Order,
+  order: Pick<Order, "status" | "paidPence" | "refundedPence">,
   action: { type: "REFUND" | "CANCELLATION"; amountPence: number },
 ): ErrorCode | null {
   if (action.type === "CANCELLATION") {
