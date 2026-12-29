@@ -1,0 +1,245 @@
+# Decision Log
+
+Working record of what we decided and why. `ARCHITECTURE.md` will be distilled from this.
+
+**Guiding model:** the LLM proposes, code decides, Postgres guarantees.
+
+## 1. Agent boundary
+
+### D1. The agent can only propose actions
+- **Decision:** No agent tool moves money or changes an order directly. Tools submit proposals; policy code returns execute, escalate or refuse.
+- **Why:** The boundary holds even if the LLM is wrong or jailbroken.
+- **Rejected:** Prompt instructions as the boundary, because they can't be guaranteed.
+
+### D2. Auto-execute only if every check passes
+- **Decision:** Any single risk flag escalates.
+- **Why:** A wrong refund or cancellation is worse than too many escalations.
+- **Rejected:** Escalating everything (no meaningful automation).
+
+| Risk flag | Source |
+|---|---|
+| Refund over £50, or unshipped cancellation over £200 | Database |
+| Outside the 30-day return window | Database |
+| 3+ refunds in the last 90 days | Database |
+| Shipped but not delivered | Database |
+| Damaged, not received, or replacement | LLM's reading of the message |
+| Agent unsure or request unclear | LLM |
+
+Thresholds are starting values and will live in config. If the LLM misreads a message, the database flags still limit the damage to one small refund on the customer's own order.
+
+### D3. Cancellations have a higher limit than refunds
+- **Decision:** £200 for unshipped cancellations, £50 for refunds.
+- **Why:** The store still has the goods, so the main risk is a misunderstood request.
+
+### D4. Identity comes from the session
+- **Decision:** Seeded customer and reviewer accounts. The server supplies the customer ID; the LLM never does.
+- **Why:** Claims made in a message prove nothing.
+
+## 2. Guardrails and failures
+
+### D5. Refuse is separate from escalate
+- **Decision:** Invalid actions are refused and shown as "Refused", with no Approve button. A human can't override them.
+- **Why:** Approval answers "is this wise?", not "is this possible?".
+- **Applies to:** refunding more than was paid, refunding twice, cancelling a shipped or already cancelled order.
+
+### D6. Guardrails run again at approval
+- **Why:** The order may have changed while the escalation was waiting.
+
+### D7. Someone else's order looks like a missing order
+- **Decision:** Both return "not found" to the agent; ownership mismatches are logged internally.
+- **Why:** We don't reveal that another customer's order exists.
+
+### D8. Agent failures escalate
+- **Decision:** Crashes, timeouts and exceeded step limits go to a human.
+- **Why:** No request gets lost.
+
+### D9. Reviewers can approve or reject, not edit
+- **Why:** This matches the brief. Editing amounts adds validation and audit work, so it is future work.
+
+## 3. Concurrency and data
+
+### D10. One refund per order
+- **Decision:** Partial amounts are allowed, but only one refund per order, enforced by `UNIQUE (order_id)` on `refunds`.
+- **Why:** It satisfies the double-refund rule with a simple database guarantee.
+- **Trade-off:** No multiple partial refunds. Supporting them would need a running total checked under the order lock.
+
+### D11. Lock the order, and keep the unique constraint
+- **Decision:** Every action locks its order row (`SELECT ... FOR UPDATE`) before running guardrails, then writes in the same transaction.
+- **Why both:**
+  - The lock makes others wait and then see current data. It also covers order changes, such as shipping during a cancellation.
+  - The lock only works if every code path uses it. The constraint applies to every write, so it catches a path that forgot.
+- **Rejected:** Check-then-insert in app code (race condition); in-memory locks (fail across server instances).
+
+### D12. First reviewer wins
+- **Decision:** Approve and reject only update an action whose review status is still `PENDING`, in the same transaction as the execution.
+- **Why:** One reviewer succeeds; the other sees who handled it and the current state.
+- **Lock order:** Always the same sequence, to avoid deadlocks (see D41).
+
+### D13. Two escalations for one order pay out once
+- **Decision:** If both are approved, the second is recorded as `BLOCKED` with `ORDER_ALREADY_REFUNDED`.
+
+### D14. Cancellations refund through the shared path
+- **Why:** A simultaneous cancel and refund can't pay twice.
+
+### D15. An escalation is an action, not its own table
+- **Decision:** `actions` stores every proposal. An escalated refund or cancellation has review status `PENDING`. See D35 for all statuses.
+- **Why:** Automatic and approved actions share one execution function.
+
+### D16. Postgres enforces refund <= amount paid
+- **Why:** Both money rules hold even if app code is wrong.
+
+### D17. Payments are simulated
+- **Decision:** The `refunds` row represents the refund.
+- **In production:** An external payment can't be rolled back, so we'd add a pending state, idempotency keys and a retry worker.
+
+### D18. Prove concurrency against real Postgres
+- **Decision:** Test 20 simultaneous refunds and 20 simultaneous approvals, expecting exactly one refund row each time. Provide a script reviewers can run against the live URL.
+
+### Tables
+`customers`, `orders`, `order_items`, `support_requests`, `agent_runs`, `tool_calls`, `actions`, `refunds`
+
+## 4. Agent loop and tools
+
+### D19. Vercel AI SDK runs the tool loop
+- **Decision:** Use the SDK for the loop, typed tools and step limit. We write the policy and execution layers.
+- **Why:** The brief prefers proven libraries, and the safety logic is where our own code matters.
+- **Rejected:** A hand-written loop (reinvents solved work).
+
+### D20. Five tools, none of which accept a customer ID
+- **Tools:** `list_my_orders`, `get_order`, `propose_refund`, `propose_cancellation`, `escalate_to_human`.
+- **Why:** The server adds the customer from the session, so the agent can't request someone else's data.
+- **Proposals return the real outcome**, so the agent can explain a refusal or propose something valid.
+
+### D21. The agent's explanation is a claim, not a fact
+- **Decision:** Store it with the action and show it beside database facts.
+
+### D22. Every run ends in an outcome
+- **Decision:** If the agent stops without proposing or escalating, code escalates the request.
+
+### D23. One message per request, no chat
+- **Why:** Chat adds a lot of state for little value here. Unclear requests escalate.
+
+### D24. The agent runs in the background
+- **Decision:** Save the request, respond immediately, then run the agent. The UI polls for updates.
+- **Why:** A slow or crashed LLM can't lose a request.
+
+### D25. The LLM provider is configurable
+- **Decision:** Provider and model come from environment variables. Candidates: OpenRouter, Groq, Google AI Studio. Final choice pending.
+- **Why:** Safety doesn't depend on the model, so we can switch it freely.
+
+## 5. Reviewer UI
+
+### D26. The queue opens on work that needs a human
+- **Decision:** Default tab is Needs review, oldest first. Other tabs: Executed, Refused, All. Every escalated row shows its reasons.
+
+### D27. Facts come before the AI's explanation
+- **Order:** proposed action, escalation reasons, customer message, verified facts, agent explanation, collapsed tool trace.
+- **Why:** A persuasive but wrong explanation shouldn't sway the reviewer.
+- **Buttons state their effect**, e.g. "Approve and refund £84.00".
+
+### D28. TanStack Query, polling every 3 seconds
+- **Why:** Simple and proven. Correctness comes from the database, so polling only affects freshness.
+- **Rejected:** WebSockets (more infrastructure, no safety gain).
+
+### D29. No optimistic updates
+- **Decision:** The UI reports success only after the server confirms it. Conflicts show the current state as information, not as an error.
+
+### D30. Rejecting an action does not reject the customer's request
+- **Decision:** Rejection needs a note. The action's outcome and the request's outcome are recorded separately and shown explicitly.
+- **Why:** A reviewer may reject the proposed refund but still want something else done.
+
+### D31. Approval requires the order version the reviewer saw
+- **Decision:** `orders.version` increases whenever a material field changes, including shipping and refund state. Approve sends `expectedOrderVersion`, compared after taking the order lock. On a mismatch nothing executes, and the reviewer gets the latest facts to review again.
+- **Why:** Guardrails catch actions that became invalid. The version catches actions that are still valid but were approved using old facts.
+- **Enforcement:** A Postgres trigger increments the version, so write paths can't forget.
+- **Scope:** Order state only. Changes to customer risk data are not covered. No generic versioning system.
+
+### D32. Order of checks at approval
+1. Lock the customer, then the order, then the action.
+2. Is the action still pending? If not, show who handled it.
+3. Do the guardrails pass? If not, mark it `BLOCKED` and move the request to `FOLLOW_UP`.
+4. Does the version match? If not, leave it pending and ask for another review.
+5. Execute.
+- **Why:** The first reviewer's approval also changes the version. Checking status first tells the second reviewer "Approved by Sam" instead of "order changed".
+
+### D33. One-click seeded reviewer accounts
+- **Why:** Makes the two-browser test easy.
+
+## 6. Lifecycles and error codes
+
+### D34. Requests and actions have separate lifecycles
+- **Decision:** `APPROVED` means a proposed action was approved. It never means the customer's issue was handled.
+
+| Request status | Meaning |
+|---|---|
+| `OPEN` | Being processed or awaiting review |
+| `FOLLOW_UP` | A human still needs to do something (own queue tab) |
+| `RESOLVED` | The customer's issue was handled |
+| `CLOSED` | Ended without the requested outcome, with a reason |
+
+| Situation | Reviewer action | Result |
+|---|---|---|
+| Refund or cancellation | Approve | Action executes; request resolved if nothing else is pending |
+| Refund or cancellation | Reject + close | Action rejected; request closed |
+| Refund or cancellation | Reject + follow-up | Action rejected; request to follow-up |
+| Replacement or unclear | Mark resolved | Request resolved, with note |
+| Replacement or unclear | Keep open | Request to follow-up |
+
+Replacements and unclear requests are handoffs: they have no executable action, so they have no Approve button or review status.
+
+### D35. Actions record decision, review and execution separately
+- `decision`: `AUTO_EXECUTE`, `ESCALATE`, `REFUSE`
+- `review_status`: `PENDING`, `APPROVED`, `REJECTED`, or empty if no review applies
+- `execution_status`: `NOT_EXECUTED`, `EXECUTED`, `BLOCKED`
+- **Why:** One status can't distinguish an automatic execution from an approved one, or show that an approved action was blocked.
+
+### D36. Shared error codes across API, agent and tools
+- **Decision:** One typed list. The UI reacts to codes and never parses messages.
+- **Codes:** `ORDER_NOT_FOUND`, `ORDER_ALREADY_REFUNDED`, `ORDER_ALREADY_CANCELLED`, `ORDER_SHIPPED`, `REFUND_EXCEEDS_PAYMENT`, `STALE_ORDER_VERSION`, `ESCALATION_ALREADY_HANDLED`, `AGENT_RUN_EXPIRED`, `AGENT_STEP_LIMIT`, `PROVIDER_TIMEOUT`, `RATE_LIMITED`, `VALIDATION_FAILED`, `UNAUTHORIZED`
+- **Risk flags are a separate list**, e.g. `AMOUNT_OVER_LIMIT`, `OUTSIDE_RETURN_WINDOW`. They explain an escalation; they aren't errors.
+- An ownership mismatch returns `ORDER_NOT_FOUND` and is only distinguished in internal logs.
+- A unique violation on `refunds` maps to `ORDER_ALREADY_REFUNDED`.
+
+## 7. Infrastructure and operations
+
+### D37. Stack
+- **Decision:** Next.js on Vercel, alwaysdata Postgres (Docker Postgres locally), Drizzle, Zod, `iron-session`, Vitest.
+- **Connections:** Use a small `pg` pool through alwaysdata's pgBouncer (port 5433). Their docs give a limit of 50 simultaneous connections per user.
+- **To verify:** SSL from Vercel, pgBouncer pooling mode, permission to create triggers.
+- **Risk:** Free alwaysdata profiles are suspended after a period without an admin login, which blocks the database. Log in during the review period.
+
+### D38. Background runs use `after()` with a lease
+- **Decision:** `after()` starts the run. The run stores `status`, `attempt`, `heartbeat_at` and `lease_expires_at`, and renews its lease while working. It is recoverable only once the lease expires.
+- **Why:** `after()` is not a durable queue. Elapsed time alone can't tell a slow run from a dead one.
+- **Hung runs:** A heartbeat proves the process is alive, not progressing, so provider calls and the whole run also have timeouts.
+- **Fencing:** `attempt` is the fencing token. Recovery increments it, which invalidates the old worker. Every action checks, in the same transaction that executes it and with the run row locked, that its attempt is current and its lease is valid. Otherwise it returns `AGENT_RUN_EXPIRED`.
+- **Why the row lock:** Without it, recovery could invalidate the attempt between the check and the commit.
+- **Recovery:** Expired runs are escalated, not retried. The reviewer sees the trace, including any action that already executed. This is simpler than retrying and fits the "escalate when in doubt" rule.
+- **Trigger:** A secret-protected endpoint, called every minute by an alwaysdata scheduled task. The queue only displays the result. Vercel's free plan allows schedules at most every 15 minutes, which is too slow.
+- **To verify:** Scheduled tasks work on alwaysdata's free plan.
+- **Rejected for now:** RabbitMQ. It needs an always-on consumer, which Vercel functions and alwaysdata's free plan don't provide. A durable queue is the production choice.
+
+### D39. Reset demo data
+- **Decision:** A button for signed-in reviewers restores the seeded data.
+
+### D40. Cap agent runs
+- **Decision:** Per-customer rate limit and a daily total, returning `RATE_LIMITED`. The burst limit must allow concurrent-request testing.
+
+### Build vs buy
+
+| Area | Now | At scale |
+|---|---|---|
+| Background work | `after()` with leases | Durable queue or workflow |
+| Agent | AI SDK | AI SDK plus evals |
+| Tracing | Postgres tables | Add Langfuse or OpenTelemetry |
+| Errors and logs | Vercel logs | Sentry and central logging |
+| Login | Seeded accounts | Clerk or company SSO |
+| Payments | Simulated | Stripe with idempotency keys |
+
+### D41. Lock the customer row too
+- **Problem:** Several small refunds on different orders, sent together, could each read the same refund count and all auto-execute, bypassing the suspicious-account flag.
+- **Decision:** Lock the customer before counting refunds.
+- **Lock order everywhere:** customer, order, action, run. Skip any that don't apply, but never reorder.
+
+## Still open
+- LLM provider and model
