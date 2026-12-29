@@ -124,7 +124,10 @@ Thresholds are starting values and will live in config. If the LLM misreads a me
 - **Why:** A slow or crashed LLM can't lose a request.
 
 ### D25. The LLM provider is configurable
-- **Decision:** Base URL, key and model come from environment variables, through the AI SDK's OpenAI-compatible provider. This covers OpenRouter, Groq and Google AI Studio. Final choice pending.
+- **Decision:** Base URL, key and model come from environment variables, through the AI SDK's OpenAI-compatible provider. This covers OpenRouter, Groq and Google AI Studio.
+- **Choice:** Google AI Studio with `gemini-3.5-flash-lite`. It passed all four live tests twice, at about 7 seconds a request.
+- **Rejected for now:** `gemini-3.8-flash` and `gemini-3.7-flash`. Both returned 503 "high demand" when tested on 30 December 2026. `gemini-3.6-flash` worked but took 9-12 seconds per reply.
+- **Risk:** Google uses free-tier data to improve its products. That is fine for demo data, but real customers would need the paid tier.
 - **Why:** Safety doesn't depend on the model, so we can switch it freely.
 
 ## 5. Reviewer UI
@@ -320,6 +323,3 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 
 ### D59. Resetting the demo retries after a deadlock
 - **Why:** It locks whole tables while agents may be working. Postgres cancels one side cleanly, so trying again is safe.
-
-## Still open
-- LLM provider and model
