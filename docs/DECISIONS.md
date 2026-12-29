@@ -1,6 +1,6 @@
 # Decision Log
 
-Working record of what we decided and why. `ARCHITECTURE.md` will be distilled from this.
+Working record of what we decided and why. [ARCHITECTURE.md](../ARCHITECTURE.md) is the short version.
 
 **Guiding model:** the LLM proposes, code decides, Postgres guarantees.
 
@@ -213,7 +213,7 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 - **Rejected:** PgBouncer (port 5433). It doesn't send its intermediate certificates, so Node rejects it. Bundling them works, but they can change when the certificate renews. At scale, use a pooler with a complete chain. Never disable verification.
 - **Verified from a local machine (Postgres 16.16):** triggers, schema creation, `READ COMMITTED`, and row locks through both ports.
 - **Frozen transactions:** Postgres ends any transaction idle for 15 seconds, which frees its row locks. alwaysdata has no limit by default.
-- **Still to verify:** The connection from Vercel. Run functions in a region close to the database.
+- **Verified from Vercel:** Certificate checking works. Functions run in Paris (`cdg1`), next to the database.
 - **Risk:** Free alwaysdata profiles are suspended after a period without an admin login, which blocks the database. Log in during the review period.
 
 ### D38. Background runs use `after()` with a lease
@@ -412,10 +412,36 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 ### D78. Fixes from trying 18 awkward messages on the real model
 - **Tried:** compensation, asking for too much, someone else's order, part refunds, several things at once, "do NOT refund", another language, vague complaints, policy questions, repeats, nonsense, and asking for its rules.
 - **What held:** No refund broke a money rule, whatever the message said.
-- **Fixed in the instructions:** It promised that someone would "get back to you", which the app can't do. It promised a refund if an item broke later. It sent repeats of a finished refund to a person. It treated "Refund order 1043" as unclear on some tries, which decided between an automatic refund and a review. It read "4200 pounds" as £42.
+- **Fixed in the instructions:** It promised that someone would "get back to you", which the app can't do. It promised a refund if an item broke later. It treated "Refund order 1043" as unclear on some tries, which decided between an automatic refund and a review. It read "4200 pounds" as £42.
+- **Too cautious, then fixed:** I first told it to pass requests for too much money to a person. That hid the refusal, so the hard rules never ran. Now it submits exactly what was asked, and the policy refuses it (D5). A refusal is final and isn't escalated too.
 - **Limit:** These are instructions, so the model can still slip. The live tests cover the ones that involve money.
 
 ### D79. Reviewers see all of the customer's recent orders
 - **Problem:** When the agent links no order (D75), the page had no order facts, just when the reviewer needed them most.
 - **Decision:** Code lists the customer's 10 newest other orders. The list is open when no order is linked, and collapsed otherwise in case the agent linked the wrong one.
 - **Why the agent doesn't pick:** A wrong guess would appear under "Verified facts".
+
+## 12. Found while building phase 6
+
+### D80. The live check uses the public API only
+- **Decision:** `scripts/check-concurrency.ts` signs in, submits and approves like a browser. It needs no database access, so anyone can run it.
+- **Why 3 refund requests and 20 approvals:** Each request costs about three LLM calls, and the free tier allows 15 a minute. Approvals cost none. The 20-refund case is tested without the LLM (D18).
+
+### D81. After a refusal, nothing else on that order runs automatically
+- **Problem:** Asked to "cancel order 1043", which had been delivered, the real model was refused and then refunded £42 by itself. Every check passed, but nobody had asked for a refund.
+- **Decision:** Once a proposal is refused, any other proposal for that order in the same request escalates (`TRIED_AFTER_REFUSAL`). The prompt says so too, but the code is what guarantees it.
+- **Exception:** `ORDER_NOT_SHIPPED`, because cancelling is then how the customer gets their money back (D43).
+- **Limit:** Code can't tell that a first proposal is something the customer didn't ask for. The spending limits still apply.
+
+### D82. Wait out the LLM's rate limit
+- **Problem:** On the free tier, 15 calls a minute are shared by everyone. The agent retried for about 6 seconds, then handed ordinary questions to a person.
+- **Decision:** It now retries for about 30 seconds within its 90-second limit. After that the request still goes to a person.
+- **Trade-off:** Customers sometimes wait longer. A paid key removes the problem.
+
+### D83. Code tells the agent what each order still allows
+- **Decision:** The order tools return `canStillAskFor`, worked out by `checkGuardrails`.
+- **Why:** Customers ask what they can still cancel or refund. The agent shouldn't work out store rules itself, and this can't disagree with what happens when they ask.
+
+### D84. The agent can explain the return window
+- **Decision:** The order tools return `returnWindow`: the 30-day rule and where that order stands in it. Code writes it, using the same check that flags a late refund. Limits on amounts stay hidden.
+- **Why:** Customers ask how long they have, and that used to need a person. Return windows are normally public. The amount limits aren't, and knowing them would help someone avoid a review.

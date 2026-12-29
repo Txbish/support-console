@@ -2,7 +2,10 @@
 
 An AI agent proposes refunds and cancellations for an e-commerce store. Code decides whether each one runs, needs a human, or is refused, and Postgres guarantees no order is refunded twice.
 
-Work in progress. See the [decision log](docs/DECISIONS.md) and [build plan](docs/PLAN.md).
+**Live:** https://support-console-pi.vercel.app. Pick any account, no password needed.
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how it works and why
+- [docs/DECISIONS.md](docs/DECISIONS.md): every decision, in order
 
 ## Run locally
 
@@ -47,6 +50,24 @@ If a server dies while the agent is working, this hands the request to a human. 
 ```bash
 curl -fsS -X POST -H "Authorization: Bearer $RECOVERY_SECRET" https://<host>/api/internal/recover-runs
 ```
+
+## Prove the concurrency rules
+
+This fires 3 refund requests at once, then 20 approvals at once from two reviewers, and expects one refund each time. It works on the live site or locally, and **resets the demo data first**.
+
+```bash
+npm run check:concurrency -- https://support-console-pi.vercel.app
+```
+
+To check by hand, look for more than one row per order: `SELECT order_id, count(*) FROM refunds GROUP BY order_id;`
+
+## Deploy
+
+1. Create a Postgres database. Set `DATABASE_URL` and `DATABASE_URL_DIRECT`, with `?sslmode=verify-full`.
+2. Run `npm run db:migrate`, then `npm run db:demo` or `npm run db:seed`. Run migrations before every deployment that adds one.
+3. On Vercel, set `DATABASE_URL`, `SESSION_SECRET`, `RECOVERY_SECRET`, `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. Set `regions` in `vercel.json` to one near the database.
+4. Run `vercel deploy --prod`.
+5. Schedule the recovery call above to run every minute.
 
 ## Checks
 

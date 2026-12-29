@@ -3,12 +3,12 @@
 Ordered by risk: the pass/fail requirements come first. Each phase ends with a check. Reasons are in [DECISIONS.md](DECISIONS.md).
 
 ## Status
-- **Phase 1:** done locally on `feat/foundation`. Database checks passed on alwaysdata (see D37). Still to do there: run the migrations and check scheduled tasks.
+- **Phase 1:** done locally on `feat/foundation`. Database checks passed on alwaysdata (see D37).
 - **Phase 2:** done on `feat/safe-execution`, which builds on phase 1.
 - **Phase 3:** done on `feat/agent`, which builds on phase 2. `npm run test:live` passes with the real model.
 - **Phase 4:** done on `feat/api`, which builds on phase 3.
 - **Phase 5:** done on `feat/ui`. `npm run test:e2e` covers the two-browser test.
-- **Next:** phase 6.
+- **Phase 6:** deployed, and the concurrency check passes on the live site. Still to do: schedule the recovery call.
 
 ## 1. Foundation
 - Scaffold Next.js, Drizzle, Zod, Vitest and Docker Postgres
