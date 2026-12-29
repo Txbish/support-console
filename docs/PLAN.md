@@ -2,6 +2,11 @@
 
 Ordered by risk: the pass/fail requirements come first. Each phase ends with a check. Reasons are in [DECISIONS.md](DECISIONS.md).
 
+## Status
+- **Phase 1:** done locally on `feat/foundation`. The alwaysdata checks are still to do.
+- **Phase 2:** done on `feat/safe-execution`, which builds on phase 1.
+- **Next:** phase 3.
+
 ## 1. Foundation
 - Scaffold Next.js, Drizzle, Zod, Vitest and Docker Postgres
 - Schema, constraints, `orders.version` trigger and seed data
@@ -27,6 +32,9 @@ Ordered by risk: the pass/fail requirements come first. Each phase ends with a c
 - Five tools, step limit, timeouts and tool-call trace
 - Background run, lease renewal and recovery endpoint
 - Tests with a mocked model, then a real one
+- Entry points already built: `proposeAction` and `recordHandoff` in `src/actions/propose.ts`
+- Finishing or expiring a run must call `settleRequest`, or its request stays `OPEN`
+- If a run ends with no action, record a handoff before marking it finished
 - **Done when:** the three example requests in the brief work, and prompt injection can't cross the boundary
 
 ## 4. API and sessions

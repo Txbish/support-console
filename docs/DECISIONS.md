@@ -239,11 +239,32 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 ### D41. Lock the customer row too
 - **Problem:** Several small refunds on different orders, sent together, could each read the same refund count and all auto-execute, bypassing the suspicious-account flag.
 - **Decision:** Lock the customer before counting refunds.
-- **Lock order everywhere:** customer, order, action, run. Skip any that don't apply, but never reorder.
+- **Lock order everywhere:** customer, order, action, run, request. Skip any that don't apply, but never reorder.
 
 ### D42. A refund must match an executed action, and is permanent
 - **Decision:** Postgres checks that a refund's order and amount match its action, and that the action is marked executed. Refund rows can't be edited or deleted.
 - **Why:** The audit trail can't show one approval while the money followed another, and deleting a refund can't open the door to a second one.
+
+## 8. Found while building phase 2
+
+### D43. Refunds for unshipped orders are refused
+- **Decision:** `ORDER_NOT_SHIPPED`. The agent should propose a cancellation instead.
+- **Why:** Refunding without cancelling would send the goods out for free.
+
+### D44. Partial refunds always escalate
+- **Why:** With one refund per order, a wrong partial amount can't be corrected. It also stops £50 being taken from a £189 order automatically.
+
+### D45. Trying again can't avoid a human
+- **Decision:** Once a human has been involved with an order, new proposals for it escalate (`AWAITING_REVIEW`, `PREVIOUSLY_REJECTED`, `PREVIOUSLY_HANDLED`). This includes settled handoffs, so a customer can't get a replacement and then an automatic refund.
+- **Known limit:** A handoff without an order ID can't be linked to an order. The agent should include the ID whenever it knows it.
+- **Why:** Otherwise a second, more innocent-sounding request could run automatically.
+
+### D46. Request status is derived from its actions
+- **Decision:** One function works it out when an action or run settles. The request stays open while anything is pending. Refused-only requests become `CLOSED`.
+- **Lock:** The request row is last in the lock order: customer, order, action, run, request.
+
+### D47. Resolving a request requires the status the reviewer saw
+- **Why:** Otherwise a stale screen could overwrite another reviewer's follow-up note.
 
 ## Still open
 - LLM provider and model
