@@ -124,7 +124,7 @@ Thresholds are starting values and will live in config. If the LLM misreads a me
 - **Why:** A slow or crashed LLM can't lose a request.
 
 ### D25. The LLM provider is configurable
-- **Decision:** Provider and model come from environment variables. Candidates: OpenRouter, Groq, Google AI Studio. Final choice pending.
+- **Decision:** Base URL, key and model come from environment variables, through the AI SDK's OpenAI-compatible provider. This covers OpenRouter, Groq and Google AI Studio. Final choice pending.
 - **Why:** Safety doesn't depend on the model, so we can switch it freely.
 
 ## 5. Reviewer UI
@@ -195,7 +195,7 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 
 ### D36. Shared error codes across API, agent and tools
 - **Decision:** One typed list. The UI reacts to codes and never parses messages.
-- **Codes:** `ORDER_NOT_FOUND`, `ORDER_ALREADY_REFUNDED`, `ORDER_ALREADY_CANCELLED`, `ORDER_SHIPPED`, `REFUND_EXCEEDS_PAYMENT`, `STALE_ORDER_VERSION`, `ESCALATION_ALREADY_HANDLED`, `AGENT_RUN_EXPIRED`, `AGENT_STEP_LIMIT`, `PROVIDER_TIMEOUT`, `RATE_LIMITED`, `VALIDATION_FAILED`, `UNAUTHORIZED`
+- **Codes:** `ORDER_NOT_FOUND`, `ORDER_ALREADY_REFUNDED`, `ORDER_ALREADY_CANCELLED`, `ORDER_SHIPPED`, `REFUND_EXCEEDS_PAYMENT`, `STALE_ORDER_VERSION`, `ESCALATION_ALREADY_HANDLED`, `AGENT_RUN_EXPIRED`, `AGENT_STEP_LIMIT`, `AGENT_FAILED`, `PROVIDER_TIMEOUT`, `RATE_LIMITED`, `VALIDATION_FAILED`, `UNAUTHORIZED`
 - **Risk flags are a separate list**, e.g. `AMOUNT_OVER_LIMIT`, `OUTSIDE_RETURN_WINDOW`. They explain an escalation; they aren't errors.
 - An ownership mismatch returns `ORDER_NOT_FOUND` and is only distinguished in internal logs.
 - A unique violation on `refunds` maps to `ORDER_ALREADY_REFUNDED`.
@@ -259,7 +259,7 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 
 ### D45. Trying again can't avoid a human
 - **Decision:** Once a human has been involved with an order, new proposals for it escalate (`AWAITING_REVIEW`, `PREVIOUSLY_REJECTED`, `PREVIOUSLY_HANDLED`). This includes settled handoffs, so a customer can't get a replacement and then an automatic refund.
-- **Known limit:** A handoff without an order ID can't be linked to an order. The agent should include the ID whenever it knows it.
+- **Handoffs without an order ID:** covered by D49.
 - **Why:** Otherwise a second, more innocent-sounding request could run automatically.
 
 ### D46. Request status is derived from its actions
@@ -268,6 +268,37 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 
 ### D47. Resolving a request requires the status the reviewer saw
 - **Why:** Otherwise a stale screen could overwrite another reviewer's follow-up note.
+
+## 9. Found while building phase 3
+
+### D48. A failed run always gets a handoff
+- **Decision:** If a run fails or expires, code adds a handoff (`AGENT_STOPPED`) even if the agent had already refunded something. A clean run gets one only if it did nothing.
+- **Why:** The customer may have asked for two things and got one. Without a handoff, the request would show as resolved.
+
+### D49. A recent handoff covers all of the customer's orders
+- **Decision:** For 30 days after a handoff, that customer's proposals escalate (`RECENT_HANDOFF`), whichever order the handoff named.
+- **Why:** This closes the known limit in D45. The agent picks the order ID, so a manipulated agent could leave it out or name another order. The customer could then get a replacement and an automatic refund.
+- **Why 30 days:** After the return window, refunds need a human anyway.
+- **Exception:** An `AGENT_STOPPED` handoff counts only once a human has acted on it. Otherwise one provider outage would send all of a customer's later requests to review.
+- **Trade-off:** More escalations for customers who recently needed a human.
+
+### D50. The agent isn't told why something escalated
+- **Decision:** Tools return `EXECUTED`, `SENT_TO_HUMAN` or a refusal code. Risk flags are stored for reviewers only.
+- **Why:** The flags would teach a customer how to word a request to avoid review.
+
+### D51. Tool calls are saved before they run
+- **Decision:** The row is written first and completed afterwards. If it can't be written, the tool doesn't run. Malformed calls are recorded too.
+- **Why:** A crash still leaves evidence, and no action can happen without a trace.
+
+### D52. Any tool crash ends the run
+- **Why:** The outcome is uncertain, so a human should look. It also keeps database errors away from the model.
+
+### D53. Tool calls are capped, not just steps
+- **Decision:** 15 calls per run, then the run fails and goes to a human.
+- **Why:** One model reply can hold hundreds of calls, which could flood the review queue.
+
+### D54. Logs hold error summaries only
+- **Why:** Whole database and provider errors contain customer messages.
 
 ## Still open
 - LLM provider and model

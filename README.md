@@ -17,10 +17,21 @@ npm run db:seed     # deletes all data, then loads the demo data
 npm run dev
 ```
 
+The agent needs an LLM. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `.env.local` for any OpenAI-compatible provider.
+
+## Recovering stuck runs
+
+If a server dies while the agent is working, this hands the request to a human. Call it every minute:
+
+```bash
+curl -fsS -X POST -H "Authorization: Bearer $RECOVERY_SECRET" https://<host>/api/internal/recover-runs
+```
+
 ## Checks
 
 ```bash
 npm test            # needs npm run db:up; uses a separate test database
+npm run test:live   # tries the real LLM on the example requests
 npm run typecheck
 npm run lint
 ```
