@@ -17,6 +17,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface CustomerHistory {
   recentRefunds: number;
+  /** Something was passed to a human, possibly about this order. */
+  hasRecentHandoff: boolean;
   orderAwaitingReview: boolean;
   orderPreviouslyRejected: boolean;
   /** A human already settled something on this order, such as a replacement. */
@@ -84,11 +86,15 @@ export function findRiskFlags(
   history: CustomerHistory,
   now: Date,
 ): RiskFlag[] {
+  // What happened to this order says more than a handoff somewhere else.
+  const hasOrderHistory =
+    history.orderAwaitingReview || history.orderPreviouslyRejected || history.orderPreviouslyHandled;
   const flags: (RiskFlag | null | false)[] = [
     ...(proposal.type === "REFUND"
       ? refundRiskFlags(order, proposal, now)
       : [order.paidPence > POLICY.cancellationLimitPence && ("AMOUNT_OVER_LIMIT" as const)]),
     history.recentRefunds >= POLICY.frequentRefundCount && "FREQUENT_REFUNDS",
+    history.hasRecentHandoff && !hasOrderHistory && "RECENT_HANDOFF",
     history.orderAwaitingReview && "AWAITING_REVIEW",
     history.orderPreviouslyRejected && "PREVIOUSLY_REJECTED",
     history.orderPreviouslyHandled && "PREVIOUSLY_HANDLED",

@@ -41,6 +41,9 @@ export const proposalSchema = z.discriminatedUnion("type", [
 ]);
 export type Proposal = z.infer<typeof proposalSchema>;
 
+/** Written by code, never by the agent, when a run ends without a clean result. */
+export const AGENT_STOPPED_CATEGORY = "AGENT_STOPPED";
+
 export const HANDOFF_CATEGORIES = ["REPLACEMENT", "UNCLEAR", "OTHER"] as const;
 
 export const handoffSchema = z.object({

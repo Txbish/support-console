@@ -40,13 +40,19 @@ export async function settleRequest(tx: Tx, requestId: string, settlement: Settl
     : deriveRequestStatus(requestActions, activeRuns.length > 0);
   if (status === "OPEN") return;
 
+  // If a run finishes after its action was reviewed, credit that review.
+  const lastReview = requestActions
+    .filter((action) => action.reviewedAt)
+    .sort((a, b) => Number(b.reviewedAt) - Number(a.reviewedAt))
+    .at(0);
+
   await tx
     .update(supportRequests)
     .set({
       status,
       finishedAt: finishedAt(status, settlement.now),
-      handledBy: settlement.reviewerId,
-      outcomeNote: settlement.note,
+      handledBy: settlement.reviewerId ?? lastReview?.reviewedBy,
+      outcomeNote: settlement.reviewerId ? settlement.note : lastReview?.reviewNote,
     })
     .where(eq(supportRequests.id, requestId));
 }

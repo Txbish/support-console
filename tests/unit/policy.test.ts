@@ -22,6 +22,7 @@ const delivered: Order = {
 const placed: Order = { ...delivered, status: "PLACED", shippedAt: null, deliveredAt: null };
 const cleanHistory: CustomerHistory = {
   recentRefunds: 0,
+  hasRecentHandoff: false,
   orderAwaitingReview: false,
   orderPreviouslyRejected: false,
   orderPreviouslyHandled: false,

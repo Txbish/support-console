@@ -14,6 +14,8 @@ export const ERROR_CODES = [
   "REQUEST_AWAITING_DECISION",
   "AGENT_RUN_EXPIRED",
   "AGENT_STEP_LIMIT",
+  /** The agent crashed, or its reply was cut off. Details are in the server log. */
+  "AGENT_FAILED",
   "PROVIDER_TIMEOUT",
   "RATE_LIMITED",
   "VALIDATION_FAILED",
@@ -28,6 +30,7 @@ export const RISK_FLAGS = [
   "NOT_DELIVERED",
   "OUTSIDE_RETURN_WINDOW",
   "FREQUENT_REFUNDS",
+  "RECENT_HANDOFF",
   "AWAITING_REVIEW",
   "PREVIOUSLY_REJECTED",
   "PREVIOUSLY_HANDLED",

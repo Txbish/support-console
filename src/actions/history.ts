@@ -1,6 +1,7 @@
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, ne, or } from "drizzle-orm";
 import type { Tx } from "@/db/create-db";
 import { actions, orders, refunds, supportRequests } from "@/db/schema";
+import { AGENT_STOPPED_CATEGORY } from "@/domain/proposal";
 import { POLICY, type CustomerHistory } from "@/domain/policy";
 import type { RequestStatus } from "@/domain/request-status";
 
@@ -32,10 +33,36 @@ export async function readHistory(
 
   return {
     recentRefunds,
+    hasRecentHandoff: await hasRecentHandoff(tx, customerId, now),
     orderAwaitingReview: outcomes.includes("AWAITING"),
     orderPreviouslyRejected: outcomes.includes("REJECTED"),
     orderPreviouslyHandled: outcomes.includes("HANDLED"),
   };
+}
+
+/**
+ * The agent chooses which order a handoff names, so it may be missing or wrong.
+ * Any recent one therefore counts against all of the customer's orders. After
+ * the return window, refunds need a human anyway.
+ */
+async function hasRecentHandoff(tx: Tx, customerId: string, now: Date): Promise<boolean> {
+  const since = new Date(now.getTime() - POLICY.returnWindowDays * DAY_MS);
+  const handoffs = await tx
+    .select({ id: actions.id })
+    .from(actions)
+    .innerJoin(supportRequests, eq(supportRequests.id, actions.requestId))
+    .where(
+      and(
+        eq(supportRequests.customerId, customerId),
+        eq(actions.type, "HANDOFF"),
+        gte(actions.createdAt, since),
+        // If the agent merely crashed, nothing was given to the customer until
+        // a human acts. Otherwise one provider outage would block everything.
+        or(ne(actions.category, AGENT_STOPPED_CATEGORY), ne(supportRequests.status, "OPEN")),
+      ),
+    )
+    .limit(1);
+  return handoffs.length > 0;
 }
 
 /** Handoffs have no review status, so their request's status says how they ended. */
