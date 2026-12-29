@@ -195,7 +195,7 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 
 ### D36. Shared error codes across API, agent and tools
 - **Decision:** One typed list. The UI reacts to codes and never parses messages.
-- **Codes:** `ORDER_NOT_FOUND`, `ORDER_ALREADY_REFUNDED`, `ORDER_ALREADY_CANCELLED`, `ORDER_SHIPPED`, `REFUND_EXCEEDS_PAYMENT`, `STALE_ORDER_VERSION`, `ESCALATION_ALREADY_HANDLED`, `AGENT_RUN_EXPIRED`, `AGENT_STEP_LIMIT`, `AGENT_FAILED`, `PROVIDER_TIMEOUT`, `RATE_LIMITED`, `VALIDATION_FAILED`, `UNAUTHORIZED`
+- **Codes:** `ORDER_NOT_FOUND`, `ORDER_ALREADY_REFUNDED`, `ORDER_ALREADY_CANCELLED`, `ORDER_SHIPPED`, `REFUND_EXCEEDS_PAYMENT`, `STALE_ORDER_VERSION`, `ESCALATION_ALREADY_HANDLED`, `AGENT_RUN_EXPIRED`, `AGENT_STEP_LIMIT`, `AGENT_FAILED`, `PROVIDER_TIMEOUT`, `RATE_LIMITED`, `VALIDATION_FAILED`, `UNAUTHORIZED`, `INTERNAL_ERROR`
 - **Risk flags are a separate list**, e.g. `AMOUNT_OVER_LIMIT`, `OUTSIDE_RETURN_WINDOW`. They explain an escalation; they aren't errors.
 - An ownership mismatch returns `ORDER_NOT_FOUND` and is only distinguished in internal logs.
 - A unique violation on `refunds` maps to `ORDER_ALREADY_REFUNDED`.
@@ -299,6 +299,27 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 
 ### D54. Logs hold error summaries only
 - **Why:** Whole database and provider errors contain customer messages.
+
+## 10. Found while building phase 4
+
+### D55. One wrapper checks the role on every route
+- **Decision:** All signed-in routes go through `withRole` in `src/api/respond.ts`. Not signed in returns 401; the wrong role returns 403.
+- **Session:** `iron-session`, an encrypted HTTP-only cookie with `SameSite=Lax`, lasting one day. There are no passwords: signing in means picking a seeded account.
+
+### D56. Review responses always include the current state
+- **Decision:** Approve, reject and resolve return the full request whether they succeed or not. Conflicts use status 409.
+- **Why:** The second reviewer sees who handled it and what happened without another call.
+
+### D57. Customers see outcomes, not reasons
+- **Decision:** They get `DONE`, `WITH_OUR_TEAM` or `DECLINED`. Risk flags, the agent's explanation and reviewer notes are for reviewers only.
+
+### D58. Limits: 30 requests per customer in 10 minutes, 300 a day in total
+- **Decision:** Both are counted from `support_requests` under a Postgres advisory lock, so simultaneous requests can't slip past.
+- **Why 30:** It leaves room for the 20-request concurrency test.
+- **Known limit:** Resetting the demo clears the counts, and anyone can sign in as a reviewer. The provider's own spending cap is the real limit on cost.
+
+### D59. Resetting the demo retries after a deadlock
+- **Why:** It locks whole tables while agents may be working. Postgres cancels one side cleanly, so trying again is safe.
 
 ## Still open
 - LLM provider and model

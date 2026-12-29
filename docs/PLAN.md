@@ -6,7 +6,8 @@ Ordered by risk: the pass/fail requirements come first. Each phase ends with a c
 - **Phase 1:** done locally on `feat/foundation`. Database checks passed on alwaysdata (see D37). Still to do there: run the migrations and check scheduled tasks.
 - **Phase 2:** done on `feat/safe-execution`, which builds on phase 1.
 - **Phase 3:** done with a mocked model on `feat/agent`, which builds on phase 2. Still to do: choose a provider and run `npm run test:live`.
-- **Next:** phase 4.
+- **Phase 4:** done on `feat/api`, which builds on phase 3.
+- **Next:** phase 5.
 
 ## 1. Foundation
 - Scaffold Next.js, Drizzle, Zod, Vitest and Docker Postgres
@@ -49,6 +50,8 @@ Ordered by risk: the pass/fail requirements come first. Each phase ends with a c
 ## 5. UI
 - Customer request form with status
 - Reviewer queue, review page and conflict states
+- Response types already exported: `Queue`, `ReviewDetail` and `CustomerRequest` in `src/requests/`
+- `listAccounts` in `src/auth/accounts.ts` supplies the sign-in page
 - **Done when:** the two-browser approval test behaves correctly
 
 ## 6. Ship

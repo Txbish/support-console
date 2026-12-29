@@ -17,7 +17,23 @@ npm run db:seed     # deletes all data, then loads the demo data
 npm run dev
 ```
 
+Set `SESSION_SECRET` and `RECOVERY_SECRET` in `.env.local`, using `openssl rand -hex 32` for each.
+
 The agent needs an LLM. Set `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` in `.env.local` for any OpenAI-compatible provider.
+
+## API
+
+| Route | Who | Purpose |
+|---|---|---|
+| `GET`, `POST`, `DELETE /api/session` | Anyone | Show the account, sign in, sign out |
+| `GET`, `POST /api/requests` | Customer | List or submit requests |
+| `GET /api/requests/:id` | Customer | One request |
+| `GET /api/review/requests?tab=` | Reviewer | Queue |
+| `GET /api/review/requests/:id` | Reviewer | Everything needed to decide |
+| `POST /api/review/actions/:id/approve` | Reviewer | Approve and execute |
+| `POST /api/review/actions/:id/reject` | Reviewer | Reject with a note |
+| `POST /api/review/requests/:id/resolve` | Reviewer | Settle a handoff or follow-up |
+| `POST /api/review/reset` | Reviewer | Restore the demo data |
 
 ## Recovering stuck runs
 
