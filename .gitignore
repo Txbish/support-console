@@ -41,3 +41,22 @@ yarn-error.log*
 next-env.d.ts
 
 !.env.example
+
+# local AI tool folders
+/.agent/
+/.agents/
+/.claude/
+/.codex/
+/.cursor/
+/.devin/
+/.gemini/
+/.impeccable/
+/.kiro/
+/.opencode/
+/.pi/
+/.qoder/
+/.vibe/
+
+# browser tests
+/test-results/
+/playwright-report/
