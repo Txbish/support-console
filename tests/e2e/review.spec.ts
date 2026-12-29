@@ -256,6 +256,32 @@ test("a handoff has no approve button, and the customer sees how it ends", async
   await expect(chat.getByText("Done", { exact: true }).last()).toBeVisible();
 });
 
+test("follow-up notes are kept, and a repeated request points to the first", async ({ enter }) => {
+  const ids: string[] = [];
+  for (let sent = 0; sent < 2; sent += 1) {
+    const context = await startRun(pool, "aisha");
+    await recordHandoff(db, context, { orderId: 1051, category: "REPLACEMENT", explanation: "Smashed" });
+    await completeRun(pool, context);
+    ids.push(context.requestId);
+  }
+  const sam = await enter("Sam Taylor", `/review/${ids[0]}`);
+  const note = sam.getByLabel("What did you do, or what happens next?");
+  await note.fill("Checking stock.");
+  await sam.getByRole("button", { name: "Keep open for follow-up" }).click();
+  await expect(decision(sam).getByText("Kept open for follow-up by you")).toBeVisible();
+
+  const priya = await enter("Priya Shah", `/review/${ids[1]}`);
+  const related = priya.getByRole("region", { name: "Other requests from this customer" });
+  await expect(related.getByText("Same message")).toBeVisible();
+  await related.getByRole("link").click();
+  await priya.waitForURL(`**/review/${ids[0]}**`);
+  await expect(decision(priya).getByText("Checking stock.")).toBeVisible();
+  await priya.getByLabel("What did you do, or what happens next?").fill("Vase sent.");
+  await priya.getByRole("button", { name: "Mark resolved" }).click();
+  await expect(decision(priya).getByText("Vase sent.")).toBeVisible();
+  await expect(decision(priya).getByText("Checking stock.")).toBeVisible();
+});
+
 test("a request opens from anywhere on its row, and goes back to its own queue", async ({ enter }) => {
   const { requestId } = await escalateRefund();
   await pool.query("UPDATE support_requests SET status = 'FOLLOW_UP' WHERE id = $1", [requestId]);

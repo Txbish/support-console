@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db, Tx } from "@/db/create-db";
 import { guardDuplicateRefund } from "@/db/duplicate-refund";
 import { lockAction, lockCustomer, lockOrder, lockRequest } from "@/db/locks";
-import { actions, agentRuns, supportRequests } from "@/db/schema";
+import { actions, agentRuns, requestUpdates, supportRequests } from "@/db/schema";
 import { failure, type Failure } from "@/domain/codes";
 import { checkGuardrails } from "@/domain/policy";
 import { executeAction, type ExecutableAction } from "./execute";
@@ -167,6 +167,14 @@ export async function resolveRequest(
         outcomeNote: resolution.note,
       })
       .where(eq(supportRequests.id, request.id));
+    // `outcomeNote` only holds the latest one.
+    await tx.insert(requestUpdates).values({
+      requestId: request.id,
+      reviewerId: resolution.reviewerId,
+      status: resolution.outcome,
+      note: resolution.note,
+      createdAt: now,
+    });
     return { ok: true };
   });
 }

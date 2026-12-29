@@ -103,7 +103,7 @@ async function resetOnce(db: Db, now: Date): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.execute(sql`
       TRUNCATE customers, reviewers, orders, order_items, support_requests,
-               agent_runs, tool_calls, actions, refunds
+               agent_runs, tool_calls, actions, refunds, request_updates
     `);
     await tx.insert(customers).values(Object.values(CUSTOMERS));
     await tx.insert(reviewers).values(Object.values(REVIEWERS));

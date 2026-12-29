@@ -12,6 +12,7 @@ import {
   isPending,
   isReviewable,
   reviewedLine,
+  updateText,
   type Notice as Message,
 } from "@/presentation/decision";
 import type { ErrorCode } from "@/domain/codes";
@@ -66,11 +67,31 @@ function RequestState({ request, viewer }: { request: Detail; viewer: string }) 
             {request.finishedAt && ` on ${formatDateTime(request.finishedAt)}`}
           </p>
         )}
-        {/* Rejecting saves the same note on the action, where it's already shown. */}
-        {request.outcomeNote && !request.actions.some(({ reviewNote }) => reviewNote === request.outcomeNote) && (
+        {/* From before notes had a history. A rejection's note is already shown with its action. */}
+        {request.outcomeNote && request.updates.length === 0 && !request.actions.some(({ reviewNote }) => reviewNote === request.outcomeNote) && (
           <Note text={request.outcomeNote} />
         )}
     </div>
+  );
+}
+
+/** Oldest first, so it reads as a history. Notes on an action are shown with that action. */
+function UpdateHistory({ request, viewer }: { request: Detail; viewer: string }) {
+  if (request.updates.length === 0) return null;
+  return (
+    <section aria-labelledby="request-notes" className="space-y-3">
+      <h3 id="request-notes" className="text-lg font-bold">Notes on this request</h3>
+      <ol className="space-y-2">
+        {request.updates.map(({ id, reviewer, status, note, createdAt }) => (
+          <li key={id} className="rounded-2xl bg-paper px-4 py-3">
+            <p className="text-sm text-muted">
+              {updateText(status)} by {reviewer === viewer ? "you" : reviewer} on {formatDateTime(createdAt)}
+            </p>
+            <p className="mt-0.5 break-words whitespace-pre-wrap">{note}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
@@ -231,6 +252,7 @@ export function DecisionPanel({
         reviewNote ? <Note key={id} text={reviewNote} about={several ? `Note on ${actionTitle(action)}` : undefined} /> : null,
       )}
       <DecisionMessage message={messageFor(decision, request, viewer)} />
+      <UpdateHistory request={request} viewer={viewer} />
       {needsSettling && <ResolveRequest request={request} decision={decision} />}
       <RequestState request={request} viewer={viewer} />
       {pending.length === 0 && !needsSettling && <NextRequest currentId={request.id} />}

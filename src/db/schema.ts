@@ -154,6 +154,25 @@ export const supportRequests = pgTable(
   ],
 );
 
+/** What reviewers wrote while settling a request. Rows are only ever added. */
+export const requestUpdates = pgTable(
+  "request_updates",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    requestId: uuid("request_id")
+      .notNull()
+      .references(() => supportRequests.id),
+    reviewerId: uuid("reviewer_id")
+      .notNull()
+      .references(() => reviewers.id),
+    /** What the request became. */
+    status: requestStatus("status").notNull(),
+    note: text("note").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("request_updates_request_id_idx").on(t.requestId, t.createdAt)],
+);
+
 /** `attempt` is the fencing token: recovery increments it to invalidate a late worker. */
 export const agentRuns = pgTable(
   "agent_runs",

@@ -99,6 +99,20 @@ export function reviewedLine(action: DetailAction, viewer: string): string | nul
   return `${verb} by ${by} on ${formatDateTime(action.reviewedAt)}`;
 }
 
+const UPDATE_TEXT: Record<RequestStatus, string> = {
+  OPEN: "Reopened",
+  FOLLOW_UP: "Kept open for follow-up",
+  RESOLVED: "Marked resolved",
+  CLOSED: "Closed",
+};
+export const updateText = (status: RequestStatus) => UPDATE_TEXT[status];
+
+const normalise = (message: string) => message.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** The customer sent the same text again. */
+export const isRepeat = (a: { message: string }, b: { message: string }) =>
+  normalise(a.message) === normalise(b.message);
+
 export interface Notice {
   tone: "good" | "info";
   title: string;

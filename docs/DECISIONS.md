@@ -398,3 +398,19 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 - **Problem:** Picking an order fills in its number. A customer picked the desk, then asked to replace a vase, and the handoff named the desk.
 - **Decision:** The agent is told to pass it to a person with no order ID, and to name both orders.
 - **Limit:** This is an instruction, so code can't guarantee it. In testing the model always passed these to a person, but sometimes still named the order that was typed. The spending limits still apply, and reviewers see the message beside the order's items.
+
+### D76. Every note on a request is kept
+- **Problem:** Resolving a follow-up replaced the note that said why it was kept open.
+- **Decision:** Each update by a reviewer adds a row to `request_updates`, with who, when and what it became. It's written in the same transaction as the status.
+- **Rejections:** Their notes were never lost, because they're saved on the action (D35).
+
+### D77. Reviewers see the customer's other requests
+- **Problem:** A customer sent the same replacement request twice. It became two separate jobs, so two reviewers could each send a replacement. Postgres stops a second refund, but nothing stops a second parcel.
+- **Decision:** The review page lists that customer's other requests that are open, or that a person settled in the last 30 days, and marks repeated messages.
+- **Why not merge them:** The same words can be about a new problem, so a person decides.
+
+### D78. Fixes from trying 18 awkward messages on the real model
+- **Tried:** compensation, asking for too much, someone else's order, part refunds, several things at once, "do NOT refund", another language, vague complaints, policy questions, repeats, nonsense, and asking for its rules.
+- **What held:** No refund broke a money rule, whatever the message said.
+- **Fixed in the instructions:** It promised that someone would "get back to you", which the app can't do. It promised a refund if an item broke later. It sent repeats of a finished refund to a person. It treated "Refund order 1043" as unclear on some tries, which decided between an automatic refund and a review. It read "4200 pounds" as £42.
+- **Limit:** These are instructions, so the model can still slip. The live tests cover the ones that involve money.

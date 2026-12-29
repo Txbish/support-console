@@ -8,6 +8,7 @@ import {
   approveLabel,
   canResolve,
   describeReply,
+  isRepeat,
   orderChanges,
   rejectOptions,
 } from "@/presentation/decision";
@@ -60,6 +61,8 @@ const request = (actions: DetailAction[], extra: Partial<Detail> = {}): Detail =
   createdAt: AT,
   finishedAt: null,
   outcomeNote: null,
+  updates: [],
+  related: [],
   handledBy: null,
   customer: { name: "Maria Lopez", email: "maria@example.com", recentRefunds: 0 },
   orders: [order()],
@@ -90,6 +93,11 @@ describe("button labels", () => {
     expect(labels(request([pending, done]))[0]).toBe("Reject and mark resolved");
     expect(labels(request([pending], { status: "FOLLOW_UP" }))).toEqual(["Reject, request stays in follow-up"]);
   });
+});
+
+it("recognises the same message sent again", () => {
+  expect(isRepeat({ message: "Replace my  vase" }, { message: " replace my vase\n" })).toBe(true);
+  expect(isRepeat({ message: "Replace my vase" }, { message: "Replace my mug" })).toBe(false);
 });
 
 describe("what a reviewer can do", () => {

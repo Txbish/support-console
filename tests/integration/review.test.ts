@@ -3,6 +3,7 @@ import { proposeAction, recordHandoff } from "@/actions/propose";
 import { approveEscalation, rejectEscalation, resolveRequest } from "@/actions/review";
 import { resetDemoData } from "@/db/seed";
 import { REVIEWERS } from "@/db/seed-data";
+import { readReviewDetail } from "@/requests/review-detail";
 import { cancellation, completeRun, countRefunds, escalate, readRow, refund, shipOrder, startRun } from "../helpers/fixtures";
 import { createTestDb } from "../helpers/test-db";
 
@@ -103,6 +104,28 @@ describe("resolve", () => {
     expect(await resolve(requestId, "OPEN", "FOLLOW_UP")).toEqual({ ok: true });
     expect(await resolve(requestId, "FOLLOW_UP", "RESOLVED")).toEqual({ ok: true });
     expect(await resolve(requestId, "FOLLOW_UP", "CLOSED")).toEqual(alreadyHandled);
+  });
+
+  it("keeps every note, but none from a refused update", async () => {
+    const requestId = await handOff();
+    await resolve(requestId, "OPEN", "FOLLOW_UP");
+    await resolve(requestId, "OPEN", "CLOSED");
+    await resolve(requestId, "FOLLOW_UP", "RESOLVED");
+    expect((await readReviewDetail(db, requestId))?.updates).toMatchObject([
+      { reviewer: "Sam Taylor", status: "FOLLOW_UP", note: "Now FOLLOW_UP" },
+      { reviewer: "Sam Taylor", status: "RESOLVED", note: "Now RESOLVED" },
+    ]);
+  });
+
+  it("shows the customer's other requests that a person has or had", async () => {
+    const [open, handled, current] = [await handOff(), await handOff(), await handOff()];
+    await resolve(handled, "OPEN", "RESOLVED");
+    await escalate(db, pool, "maria", refund(1044, 18900));
+    const related = (await readReviewDetail(db, current))?.related;
+    expect(related?.map(({ id }) => id)).toEqual([handled, open]);
+    // Aisha's automatic refunds from the demo data aren't listed: no person was involved.
+    const later = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
+    expect((await readReviewDetail(db, current, later))?.related.map(({ id }) => id)).toEqual([open]);
   });
 
   it.each([

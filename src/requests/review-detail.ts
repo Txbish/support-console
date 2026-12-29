@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, ne, or } from "drizzle-orm";
 import { countRecentRefunds } from "@/actions/history";
 import type { Db, Tx } from "@/db/create-db";
 import {
@@ -7,10 +7,12 @@ import {
   customers,
   orderItems,
   orders,
+  requestUpdates,
   reviewers,
   supportRequests,
   toolCalls,
 } from "@/db/schema";
+import { POLICY } from "@/domain/policy";
 
 const isPresent = <T>(value: T | null): value is T => value !== null;
 
@@ -24,6 +26,40 @@ async function readOrders(db: Tx, orderIds: number[]) {
       .filter((item) => item.orderId === order.id)
       .map(({ name, quantity, unitPricePence }) => ({ name, quantity, unitPricePence })),
   }));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MAX_RELATED = 5;
+
+/**
+ * This customer's other requests that a person is dealing with, or recently did.
+ * Nothing in code stops two reviewers from each sending a replacement.
+ */
+function readRelated(db: Tx, request: typeof supportRequests.$inferSelect, now: Date) {
+  const since = new Date(now.getTime() - POLICY.returnWindowDays * DAY_MS);
+  return db
+    .select({
+      id: supportRequests.id,
+      message: supportRequests.message,
+      status: supportRequests.status,
+      createdAt: supportRequests.createdAt,
+    })
+    .from(supportRequests)
+    .where(
+      and(
+        eq(supportRequests.customerId, request.customerId),
+        ne(supportRequests.id, request.id),
+        or(
+          inArray(supportRequests.status, ["OPEN", "FOLLOW_UP"]),
+          and(
+            isNotNull(supportRequests.handledBy),
+            gte(supportRequests.finishedAt, since),
+          ),
+        ),
+      ),
+    )
+    .orderBy(desc(supportRequests.createdAt))
+    .limit(MAX_RELATED);
 }
 
 /**
@@ -60,6 +96,11 @@ async function readSnapshot(db: Tx, requestId: string, now: Date) {
     .where(eq(agentRuns.requestId, requestId))
     .orderBy(asc(toolCalls.sequence));
   const reviewerRows = await db.select({ id: reviewers.id, name: reviewers.name }).from(reviewers);
+  const updates = await db
+    .select()
+    .from(requestUpdates)
+    .where(eq(requestUpdates.requestId, requestId))
+    .orderBy(asc(requestUpdates.createdAt));
   const recentRefunds = await countRecentRefunds(db, customer.id, now);
   const reviewerName = (id: string | null) =>
     reviewerRows.find((reviewer) => reviewer.id === id)?.name ?? null;
@@ -74,6 +115,14 @@ async function readSnapshot(db: Tx, requestId: string, now: Date) {
     finishedAt: request.finishedAt,
     outcomeNote: request.outcomeNote,
     handledBy: reviewerName(request.handledBy),
+    updates: updates.map(({ id, reviewerId, status, note, createdAt }) => ({
+      id,
+      reviewer: reviewerName(reviewerId),
+      status,
+      note,
+      createdAt,
+    })),
+    related: await readRelated(db, request, now),
     customer: { name: customer.name, email: customer.email, recentRefunds },
     orders: await readOrders(db, orderIds),
     actions: requestActions.map((action) => ({

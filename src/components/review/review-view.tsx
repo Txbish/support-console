@@ -14,6 +14,7 @@ import { Avatar, Badge, Loading, Notice } from "../ui";
 import { AgentTrace } from "./agent-trace";
 import { DecisionPanel } from "./decision-panel";
 import { AgentExplanation, Proposal } from "./proposal";
+import { RelatedRequests } from "./related-requests";
 import { VerifiedFacts } from "./verified-facts";
 
 type OrdersById = Readonly<Record<number, DetailOrder>>;
@@ -99,6 +100,7 @@ function RequestReview({ request, viewer, now, backTo, children }: {
         {/* Facts before the agent's explanation, so a persuasive one can't lead. */}
         <Proposal request={request} />
         <CustomerMessage request={request} />
+        <RelatedRequests request={request} now={now} tab={backTo} />
         <VerifiedFacts request={request} now={now} />
         <AgentExplanation request={request} />
         <AgentTrace run={request.run} />
