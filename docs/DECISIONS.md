@@ -241,5 +241,9 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 - **Decision:** Lock the customer before counting refunds.
 - **Lock order everywhere:** customer, order, action, run. Skip any that don't apply, but never reorder.
 
+### D42. A refund must match an executed action, and is permanent
+- **Decision:** Postgres checks that a refund's order and amount match its action, and that the action is marked executed. Refund rows can't be edited or deleted.
+- **Why:** The audit trail can't show one approval while the money followed another, and deleting a refund can't open the door to a second one.
+
 ## Still open
 - LLM provider and model
