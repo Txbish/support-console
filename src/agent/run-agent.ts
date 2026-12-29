@@ -4,6 +4,7 @@ import type { Db } from "@/db/create-db";
 import type { ErrorCode } from "@/domain/codes";
 import { describeError } from "@/domain/describe-error";
 import { AGENT } from "./config";
+import { customerReply } from "./customer-reply";
 import { AGENT_INSTRUCTIONS } from "./instructions";
 import type { AgentModel } from "./model";
 import { finishRun, renewLease, type RunResult } from "./run-lifecycle";
@@ -83,7 +84,7 @@ function toRunResult(lastStep: {
   }
   // Anything else, such as a length limit, may have cut off an action.
   if (lastStep.finishReason !== "stop") return { ok: false, code: "AGENT_FAILED" };
-  return { ok: true, response: lastStep.text.trim() || null };
+  return { ok: true, response: customerReply(lastStep.text) };
 }
 
 async function runLoop(job: AgentJob): Promise<RunResult> {

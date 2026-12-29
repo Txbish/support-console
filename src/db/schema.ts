@@ -169,6 +169,8 @@ export const agentRuns = pgTable(
     model: text("model").notNull(),
     finalResponse: text("final_response"),
     errorCode: text("error_code"),
+    /** Set when the agent says it only had to answer. The answer is `finalResponse`. */
+    answeredAt: timestamptz("answered_at"),
     startedAt: timestamptz("started_at").notNull().defaultNow(),
     finishedAt: timestamptz("finished_at"),
   },

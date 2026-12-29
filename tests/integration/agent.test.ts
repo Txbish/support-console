@@ -32,6 +32,33 @@ const cancelInput = (orderId: number) => ({
   isUnsure: false,
 });
 
+describe("questions", () => {
+  const answer = calls(["answer_customer", { question: "Asks which orders they have" }]);
+
+  it("ends as resolved, with no work for anyone", async () => {
+    const model = scriptedModel(calls(["list_my_orders", {}]), answer, says("You have five orders."));
+    const { request, run, actions, trace } = await handle(db, pool, "maria", "List my orders", model);
+    expect(request).toMatchObject({ status: "RESOLVED", finished_at: expect.any(Date) });
+    expect(run).toMatchObject({ status: "COMPLETED", final_response: "You have five orders." });
+    expect(actions).toEqual([]);
+    expect(trace.at(-1)).toMatchObject({ tool_name: "answer_customer", output: { ok: true, outcome: "ANSWERED" } });
+  });
+
+  it("doesn't stop the customer's next refund from being automatic", async () => {
+    await handle(db, pool, "maria", "Hi", scriptedModel(answer, says("Hello!")));
+    const refund = scriptedModel(calls(["propose_refund", refundInput(1043, 4200)]), says("Done."));
+    const { actions } = await handle(db, pool, "maria", "Refund 1043", refund);
+    expect(actions).toMatchObject([{ decision: "AUTO_EXECUTE", execution_status: "EXECUTED" }]);
+  });
+
+  it("doesn't hide an action that needs review in the same request", async () => {
+    const model = scriptedModel(answer, calls(["propose_refund", refundInput(1044, 18900)]), says("A colleague will check."));
+    const { request, actions } = await handle(db, pool, "maria", "What did I buy? Refund 1044", model);
+    expect(request.status).toBe("OPEN");
+    expect(actions).toMatchObject([{ review_status: "PENDING" }]);
+  });
+});
+
 describe("the brief's example requests", () => {
   it("refunds an order and records every step", async () => {
     const model = scriptedModel(
@@ -52,6 +79,16 @@ describe("the brief's example requests", () => {
       { sequence: 1, tool_name: "get_order", input: { orderId: 1043 }, output: { ok: true, order: { paidPence: 4200 } } },
       { sequence: 2, tool_name: "propose_refund", output: { ok: true, outcome: "EXECUTED" } },
     ]);
+  });
+
+  it("never shows the customer a tool result the model copied", async () => {
+    const model = scriptedModel(
+      calls(["escalate_to_human", { orderId: null, category: "UNCLEAR", explanation: "Only a greeting." }]),
+      says('opaque=<response>\n{"ok":true,"outcome":"SENT_TO_HUMAN"}\n</opaque>\nHello! A colleague will reply soon.'),
+    );
+    const { run, request } = await handle(db, pool, "maria", "Hi", model);
+    expect(run).toMatchObject({ status: "COMPLETED", final_response: "Hello! A colleague will reply soon." });
+    expect(request.status).toBe("OPEN");
   });
 
   it("finds and cancels the unshipped order", async () => {
@@ -199,6 +236,20 @@ describe("runs that go wrong reach a human", () => {
   it("when the agent does nothing", async () => {
     const { run, request, actions } = await handle(db, pool, "maria", "Hi", scriptedModel(says("Hello!")));
     expect(run.status).toBe("COMPLETED");
+    expect(request.status).toBe("OPEN");
+    expect(actions).toMatchObject([systemHandoff]);
+  });
+
+  it("when it says it answered but writes no reply", async () => {
+    const model = scriptedModel(calls(["answer_customer", { question: "Says hi" }]), says(""));
+    const { request, actions } = await handle(db, pool, "maria", "Hi", model);
+    expect(request.status).toBe("OPEN");
+    expect(actions).toMatchObject([systemHandoff]);
+  });
+
+  it("when it fails after saying it answered", async () => {
+    const model = scriptedModel(calls(["answer_customer", { question: "Says hi" }]), says("Hel", "length"));
+    const { request, actions } = await handle(db, pool, "maria", "Hi", model);
     expect(request.status).toBe("OPEN");
     expect(actions).toMatchObject([systemHandoff]);
   });

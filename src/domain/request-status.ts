@@ -10,11 +10,14 @@ export type RequestStatus = (typeof supportRequests.$inferSelect)["status"];
 export function deriveRequestStatus(
   requestActions: readonly Action[],
   isRunActive: boolean,
+  /** The agent answered the customer and says nothing needed doing. */
+  isAnswered = false,
 ): RequestStatus {
   const has = (test: (action: Action) => boolean) => requestActions.some(test);
 
-  // No actions at all means nobody has dealt with it yet.
-  if (isRunActive || requestActions.length === 0) return "OPEN";
+  if (isRunActive) return "OPEN";
+  // Without an answer, no actions at all means nobody has dealt with it yet.
+  if (requestActions.length === 0) return isAnswered ? "RESOLVED" : "OPEN";
   if (has((a) => a.reviewStatus === "PENDING" || a.type === "HANDOFF")) return "OPEN";
   if (has((a) => a.executionStatus === "BLOCKED")) return "FOLLOW_UP";
   if (has((a) => a.executionStatus === "EXECUTED")) return "RESOLVED";

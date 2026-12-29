@@ -1,4 +1,4 @@
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, eq, isNotNull, lte, sql } from "drizzle-orm";
 import { lockActiveRun, type RunContext } from "@/actions/run-fence";
 import { settleRequest } from "@/actions/settle-request";
 import type { Db, Tx } from "@/db/create-db";
@@ -53,7 +53,7 @@ export async function finishRun(db: Db, context: RunContext, result: RunResult):
   return db.transaction(async (tx) => {
     if (!(await lockActiveRun(tx, context))) return false;
     const now = new Date();
-    await ensureOutcome(tx, context, result.ok ? null : result.code);
+    await ensureOutcome(tx, context, result);
     await tx
       .update(agentRuns)
       .set({
@@ -68,19 +68,26 @@ export async function finishRun(db: Db, context: RunContext, result: RunResult):
   });
 }
 
+/** Saying it answered isn't enough: the customer must also have a reply to read. */
+async function hasAnswered(tx: Tx, runId: string, response: string | null): Promise<boolean> {
+  if (response === null) return false;
+  return (await tx.$count(agentRuns, and(eq(agentRuns.id, runId), isNotNull(agentRuns.answeredAt)))) > 0;
+}
+
 /**
  * Makes sure a person sees any request the agent didn't deal with.
  *
- * A clean run needs a handoff only if it did nothing. A failed run always needs
- * one, whatever it did first: there may have been more left to do.
+ * A clean run needs a handoff only if it did nothing and didn't answer. A failed
+ * run always needs one, whatever it did first: there may have been more left to do.
  */
 async function ensureOutcome(
   tx: Tx,
   run: { requestId: string; runId: string },
-  failedWith: ErrorCode | null,
+  result: RunResult,
 ) {
+  const failedWith = result.ok ? null : result.code;
   const didSomething = (await tx.$count(actions, eq(actions.requestId, run.requestId))) > 0;
-  if (!failedWith && didSomething) return;
+  if (result.ok && (didSomething || (await hasAnswered(tx, run.runId, result.response)))) return;
 
   await tx.insert(actions).values({
     requestId: run.requestId,
@@ -89,7 +96,7 @@ async function ensureOutcome(
     category: AGENT_STOPPED_CATEGORY,
     explanation: failedWith
       ? `Written by the system: the agent stopped before finishing (${failedWith}). Check its tool calls for anything it already did.`
-      : "Written by the system: the agent finished without proposing an action or asking for help.",
+      : "Written by the system: the agent finished without answering, proposing an action or asking for help.",
     decision: "ESCALATE",
   });
 }
@@ -105,7 +112,7 @@ async function recoverRun(db: Db, runId: string): Promise<boolean> {
     if (!run) return false;
 
     const now = new Date();
-    await ensureOutcome(tx, { requestId: run.requestId, runId }, "AGENT_RUN_EXPIRED");
+    await ensureOutcome(tx, { requestId: run.requestId, runId }, { ok: false, code: "AGENT_RUN_EXPIRED" });
     await tx
       .update(agentRuns)
       .set({

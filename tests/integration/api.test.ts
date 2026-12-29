@@ -3,6 +3,7 @@ import { proposeAction, recordHandoff } from "@/actions/propose";
 import { REQUEST_LIMITS } from "@/agent/rate-limit";
 import * as customerRequests from "@/app/api/requests/route";
 import * as customerRequest from "@/app/api/requests/[id]/route";
+import * as helpRoute from "@/app/api/requests/[id]/help/route";
 import * as approveRoute from "@/app/api/review/actions/[id]/approve/route";
 import * as rejectRoute from "@/app/api/review/actions/[id]/reject/route";
 import * as queueRoute from "@/app/api/review/requests/route";
@@ -64,6 +65,7 @@ describe("access", () => {
     ["list", () => customerRequests.GET()],
     ["submit", () => customerRequests.POST(post({ message: "Hi" }))],
     ["read", () => customerRequest.GET(new Request("http://test"), withId(UNKNOWN_ID))],
+    ["help", () => helpRoute.POST(post({}), withId(UNKNOWN_ID))],
   ];
 
   it.each([...reviewerRoutes, ...customerRoutes])("needs a sign-in: %s", async (_name, call) => {
@@ -123,6 +125,15 @@ describe("customer requests", () => {
       reply: "Refunded.",
       actions: [{ type: "REFUND", orderId: 1043, amountPence: 4200, outcome: "DONE" }],
     });
+  });
+
+  it("lists the customer's orders as they are now", async () => {
+    await signInAs(customer("aisha"));
+    const { body } = await read(await customerRequests.GET());
+    const order = (id: number) => body.orders.find(({ orderId }: { orderId: number }) => orderId === id);
+    expect(order(1053)).toMatchObject({ status: "CANCELLED", refundedPence: 2200, items: [{ name: "Picture frame", quantity: 2 }] });
+    expect(order(1050)).toMatchObject({ status: "PLACED", refundedPence: 0 });
+    expect(order(1043)).toBeUndefined();
   });
 
   it("hides internal details from the customer", async () => {
@@ -199,6 +210,50 @@ describe("customer requests", () => {
     await times(20, () => customerRequests.POST(post({ message: "Refund 1043" })));
     await Promise.all(deferred.map((work) => work()));
     expect(await countRefunds(pool, 1043)).toBe(1);
+  });
+});
+
+describe("asking for a person", () => {
+  const askForHelp = (id: string) => helpRoute.POST(post({}), withId(id)).then(read);
+  const handoffs = async (id: string) => (await readOutcome(pool, id)).actions;
+
+  async function answered() {
+    llm.current = scriptedModel(calls(["answer_customer", { question: "Says hi" }]), says("Hello!"));
+    await signInAs(customer("maria"));
+    const { body } = await customerRequests.POST(post({ message: "Hi" })).then(read);
+    await deferred.at(-1)?.();
+    return body.requestId as string;
+  }
+
+  it("reopens an answered request once, however often it's clicked", async () => {
+    const id = await answered();
+    const replies = await times(10, () => askForHelp(id));
+    expect(replies.map(({ status }) => status)).toEqual(Array(10).fill(200));
+    expect(await handoffs(id)).toMatchObject([{ type: "HANDOFF", category: "CUSTOMER_ASKED", decision: "ESCALATE" }]);
+    expect((await readOutcome(pool, id)).request).toMatchObject({ status: "OPEN", finished_at: null });
+    await signInAs(reviewer("sam"));
+    expect((await queue()).body.requests).toMatchObject([{ id }]);
+  });
+
+  it("sends the customer's next refund to review, like any other handoff", async () => {
+    const id = await answered();
+    await askForHelp(id);
+    const context = await startRun(pool, "maria");
+    expect(await proposeAction(db, context, refund(1043, 4200))).toMatchObject({ ok: true, decision: "ESCALATE" });
+  });
+
+  it("makes someone else's request look missing", async () => {
+    const id = await answered();
+    await signInAs(customer("aisha"));
+    expect(await askForHelp(id)).toMatchObject({ status: 404, body: { code: "REQUEST_NOT_FOUND" } });
+    expect(await handoffs(id)).toEqual([]);
+  });
+
+  it("changes nothing on a request that wasn't just answered", async () => {
+    const { requestId } = await escalate(db, pool, "maria", refund(1044, 18900));
+    await signInAs(customer("maria"));
+    expect(await askForHelp(requestId)).toMatchObject({ status: 409, body: { code: "REQUEST_ALREADY_HANDLED" } });
+    expect(await handoffs(requestId)).toHaveLength(1);
   });
 });
 

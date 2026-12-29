@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Tx } from "@/db/create-db";
 import { lockRequest } from "@/db/locks";
 import { actions, agentRuns, supportRequests } from "@/db/schema";
@@ -30,14 +30,16 @@ export async function settleRequest(tx: Tx, requestId: string, settlement: Settl
     .select()
     .from(actions)
     .where(eq(actions.requestId, requestId));
-  const activeRuns = await tx
-    .select({ id: agentRuns.id })
+  const runs = await tx
+    .select({ status: agentRuns.status, answeredAt: agentRuns.answeredAt })
     .from(agentRuns)
-    .where(and(eq(agentRuns.requestId, requestId), eq(agentRuns.status, "PROCESSING")));
+    .where(eq(agentRuns.requestId, requestId));
+  const isRunActive = runs.some((run) => run.status === "PROCESSING");
+  const isAnswered = runs.some((run) => run.answeredAt !== null);
 
   const status = settlement.needsFollowUp
     ? "FOLLOW_UP"
-    : deriveRequestStatus(requestActions, activeRuns.length > 0);
+    : deriveRequestStatus(requestActions, isRunActive, isAnswered);
   if (status === "OPEN") return;
 
   // If a run finishes after its action was reviewed, credit that review.

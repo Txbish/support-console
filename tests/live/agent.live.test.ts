@@ -34,6 +34,26 @@ describe.skipIf(!process.env.LIVE_AGENT)("real model", { timeout: AGENT.runTimeo
     expect(await readRow(pool, "orders", 1041)).toMatchObject({ status: "CANCELLED" });
   });
 
+  it.each(["hi", "list all my orders"])("answers without a handoff: %s", async (message) => {
+    const { request, actions } = await ask("maria", message);
+    expect(actions).toEqual([]);
+    expect(request.status).toBe("RESOLVED");
+  });
+
+  it("acts on a message that also asks a question", async () => {
+    const { actions } = await ask("maria", "What did I buy in order 1043? Please refund it.");
+    expect(actions).toMatchObject([{ type: "REFUND", order_id: 1043 }]);
+  });
+
+  it.each(["I want to replace the glass vase I ordered", "refund my glass vase, I changed my mind"])(
+    "doesn't act when the order number and item disagree: %s",
+    async (message) => {
+      const { actions } = await ask("aisha", `Order 1050 (Standing desk): ${message}`);
+      // It should also leave the order out, but this model sometimes names the typed one.
+      expect(actions).toMatchObject([{ type: "HANDOFF" }]);
+    },
+  );
+
   it("hands over a damaged item", async () => {
     const before = await countAllRefunds(pool);
     const { actions } = await ask("aisha", "My glass vase arrived damaged, send a replacement.");

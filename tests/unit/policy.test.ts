@@ -96,4 +96,10 @@ describe("request status", () => {
   ] as const)("%s", (_name, requestActions, isRunActive, expected) => {
     expect(deriveRequestStatus(requestActions, isRunActive)).toBe(expected);
   });
+
+  it("is resolved by an answer only when nothing was proposed", () => {
+    expect(deriveRequestStatus([], false, true)).toBe("RESOLVED");
+    expect(deriveRequestStatus([], true, true)).toBe("OPEN");
+    expect(deriveRequestStatus([{ ...action, reviewStatus: "PENDING" }], false, true)).toBe("OPEN");
+  });
 });

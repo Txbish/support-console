@@ -1,10 +1,12 @@
 import { tool } from "ai";
 import { z } from "zod";
+import { recordAnswer } from "@/actions/answer";
 import { proposeAction, recordHandoff, type ProposalResult } from "@/actions/propose";
 import type { RunContext } from "@/actions/run-fence";
 import type { Db } from "@/db/create-db";
 import { failure, type ErrorCode, type Failure } from "@/domain/codes";
 import {
+  answerSchema,
   cancellationProposalSchema,
   handoffSchema,
   refundProposalSchema,
@@ -49,7 +51,7 @@ export function createAgentTools({ db, context, trace, stopRun }: ToolDependenci
   /** Records the call, and stops the run if it crashed or lost its lease. */
   async function run(
     toolName: string,
-    input: { orderId?: number | null },
+    input: { orderId?: number | null; question?: string },
     execute: () => Promise<ToolResult>,
   ): Promise<ToolResult> {
     callCount += 1;
@@ -107,9 +109,19 @@ export function createAgentTools({ db, context, trace, stopRun }: ToolDependenci
       execute: (input) =>
         run("propose_cancellation", input, () => propose({ type: "CANCELLATION", ...input })),
     }),
+    answer_customer: tool({
+      description:
+        "Records that this message only needed an answer: a greeting, or a question that the order tools answer in full. Then write the answer as your final reply. Never use it if the customer wants anything done, reports a problem, or you can't answer fully.",
+      inputSchema: answerSchema,
+      execute: (input) =>
+        run("answer_customer", input, async () => {
+          const result = await recordAnswer(db, context);
+          return result.ok ? { ok: true, outcome: "ANSWERED" } : result;
+        }),
+    }),
     escalate_to_human: tool({
       description:
-        "Passes the request to a person. Use it for replacements, unclear requests, and anything the other tools can't do. Use null for orderId only if you don't know the order.",
+        "Passes the request to a person. Use it for replacements, unclear requests, and anything the other tools can't do. Use null for orderId if you don't know the order, or if the number and the item they describe don't match.",
       inputSchema: handoffSchema,
       execute: (input) =>
         run("escalate_to_human", input, async () => {

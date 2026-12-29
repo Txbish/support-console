@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { getAgentModel } from "@/agent/model";
+import { listOrders } from "@/agent/order-lookup";
 import { submitRequest } from "@/agent/submit-request";
 import { fail, parseBody, succeed, withRole } from "@/api/respond";
 import { getDb } from "@/db";
@@ -12,9 +13,10 @@ export const maxDuration = 120;
 const submissionSchema = z.object({ message: supportMessageSchema });
 
 export const GET = () =>
-  withRole("customer", async ({ id }) =>
-    succeed({ requests: await listCustomerRequests(getDb(), id) }),
-  );
+  withRole("customer", async ({ id }) => {
+    const [requests, { orders }] = await Promise.all([listCustomerRequests(getDb(), id), listOrders(getDb(), id)]);
+    return succeed({ requests, orders });
+  });
 
 export const POST = (request: Request) =>
   withRole("customer", async ({ id }) => {
