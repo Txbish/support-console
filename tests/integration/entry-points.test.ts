@@ -30,7 +30,9 @@ describe("submitRequest", () => {
   const customerId = CUSTOMERS.maria.id;
 
   it("saves the request before the agent starts", async () => {
-    const { requestId } = await submitRequest(db, scriptedModel(says("Hello")), { customerId, message: "  Hi  " });
+    const submitted = await submitRequest(db, scriptedModel(says("Hello")), { customerId, message: "  Hi  " });
+    if (!submitted.ok) throw new Error(submitted.code);
+    const { requestId } = submitted;
     expect(await readOutcome(pool, requestId)).toMatchObject({
       request: { status: "OPEN", message: "Hi", customer_id: customerId },
       run: { status: "PROCESSING" },
