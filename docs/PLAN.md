@@ -3,7 +3,7 @@
 Ordered by risk: the pass/fail requirements come first. Each phase ends with a check. Reasons are in [DECISIONS.md](DECISIONS.md).
 
 ## Status
-- **Phase 1:** done locally on `feat/foundation`. The alwaysdata checks are still to do.
+- **Phase 1:** done locally on `feat/foundation`. Database checks passed on alwaysdata (see D37). Still to do there: choose the port, run the migrations and check scheduled tasks.
 - **Phase 2:** done on `feat/safe-execution`, which builds on phase 1.
 - **Next:** phase 3.
 

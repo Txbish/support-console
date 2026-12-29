@@ -205,7 +205,11 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 ### D37. Stack
 - **Decision:** Next.js on Vercel, alwaysdata Postgres (Docker Postgres locally), Drizzle, Zod, `iron-session`, Vitest.
 - **Connections:** Use a small `pg` pool through alwaysdata's pgBouncer (port 5433). Their docs give a limit of 50 simultaneous connections per user.
-- **To verify:** SSL from Vercel, pgBouncer pooling mode, permission to create triggers.
+- **Verified from a local machine (Postgres 16.16):** triggers, schema creation, `READ COMMITTED`, and row locks through both ports. PgBouncer shares connections between clients, so don't rely on session state.
+- **Problem found:** Port 5433 doesn't send its intermediate certificates, so Node rejects it. Port 5432 sends the full chain and verifies normally.
+- **Port choice pending:** 5432 with a small pool is recommended. Using 5433 means bundling Let's Encrypt intermediates, which can change when the certificate renews. Never disable verification.
+- **Still to do:** Set `idle_in_transaction_session_timeout`. It is off by default there, so a frozen function could hold a row lock indefinitely.
+- **Still to verify:** The connection from Vercel. Run functions in a region close to the database.
 - **Risk:** Free alwaysdata profiles are suspended after a period without an admin login, which blocks the database. Log in during the review period.
 
 ### D38. Background runs use `after()` with a lease
