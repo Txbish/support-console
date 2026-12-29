@@ -1,0 +1,52 @@
+import { and, eq } from "drizzle-orm";
+import type { Tx } from "@/db/create-db";
+import { lockRequest } from "@/db/locks";
+import { actions, agentRuns, supportRequests } from "@/db/schema";
+import { deriveRequestStatus, type RequestStatus } from "@/domain/request-status";
+
+interface Settlement {
+  now: Date;
+  reviewerId?: string;
+  note?: string | null;
+  /** A reviewer decided the customer still needs something. */
+  needsFollowUp?: boolean;
+}
+
+export const finishedAt = (status: RequestStatus, now: Date) =>
+  status === "RESOLVED" || status === "CLOSED" ? now : null;
+
+/**
+ * Updates a request after one of its actions or its run settles.
+ *
+ * Call it after writing that change. The request lock then means that when two
+ * actions settle together, whichever comes second sees the first one's result.
+ */
+export async function settleRequest(tx: Tx, requestId: string, settlement: Settlement) {
+  const request = await lockRequest(tx, requestId);
+  // Only a person can move a request on from follow-up or reopen it.
+  if (request?.status !== "OPEN") return;
+
+  const requestActions = await tx
+    .select()
+    .from(actions)
+    .where(eq(actions.requestId, requestId));
+  const activeRuns = await tx
+    .select({ id: agentRuns.id })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.requestId, requestId), eq(agentRuns.status, "PROCESSING")));
+
+  const status = settlement.needsFollowUp
+    ? "FOLLOW_UP"
+    : deriveRequestStatus(requestActions, activeRuns.length > 0);
+  if (status === "OPEN") return;
+
+  await tx
+    .update(supportRequests)
+    .set({
+      status,
+      finishedAt: finishedAt(status, settlement.now),
+      handledBy: settlement.reviewerId,
+      outcomeNote: settlement.note,
+    })
+    .where(eq(supportRequests.id, requestId));
+}
