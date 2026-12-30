@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CustomerRequestData } from "@/client/serialized";
-import { draftForOrder, orderState, isTracked, requestLabel, type OrderSummary } from "@/presentation/customer";
+import { draftForOrder, orderState, isTracked, missingReplyText, requestLabel, type OrderSummary } from "@/presentation/customer";
 
 const mug: OrderSummary = {
   orderId: 1042,
@@ -40,6 +40,28 @@ describe("isTracked", () => {
     expect(isTracked(request)).toBe(false);
     expect(isTracked({ ...request, status: "OPEN", isAgentWorking: true })).toBe(false);
     expect(isTracked({ ...request, status: "OPEN" })).toBe(true);
+  });
+});
+
+describe("missingReplyText", () => {
+  const stopped = {
+    isAgentWorking: false,
+    status: "OPEN",
+    reply: null,
+    actions: [{ type: "HANDOFF", outcome: "WITH_OUR_TEAM" }],
+  } as unknown as CustomerRequestData;
+
+  it("explains a request that was passed on without a reply", () => {
+    expect(missingReplyText(stopped)).toMatch(/passed it to our team/);
+  });
+
+  it("stays quiet when there is a reply, or may still be one", () => {
+    expect(missingReplyText({ ...stopped, reply: "A colleague will review it." })).toBeNull();
+    expect(missingReplyText({ ...stopped, isAgentWorking: true })).toBeNull();
+  });
+
+  it("stays quiet when nothing was passed on", () => {
+    expect(missingReplyText({ ...stopped, actions: [] })).toBeNull();
   });
 });
 

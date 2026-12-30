@@ -296,6 +296,19 @@ test("a reply that has just arrived keeps its line breaks", async ({ enter }) =>
   expect(lines).toEqual(["Your orders:", "Order 1041: mug", "Order 1042: lamp"]);
 });
 
+test("a customer is told when the agent stopped before replying", async ({ enter }) => {
+  const context = await startRun(pool, "maria");
+  const maria = await enter("Maria Lopez");
+  const chat = maria.getByRole("log", { name: "Your requests" });
+  await expect(chat.getByText("Looking into it")).toBeVisible();
+
+  await finishRun(db, context, { ok: false, code: "AGENT_FAILED" });
+  const explanation = chat.getByText("We couldn't finish this automatically, so we've passed it to our team.");
+  await expect(explanation).toBeVisible();
+  await maria.reload();
+  await expect(explanation).toBeVisible();
+});
+
 test("a request with no order shows the customer's orders", async ({ enter }) => {
   const context = await startRun(pool, "aisha");
   await recordHandoff(db, context, { orderId: null, category: "REPLACEMENT", explanation: "Desk or vase?" });

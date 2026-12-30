@@ -4,7 +4,7 @@ import { InlineLoader, TextLoader } from "generative-loaders";
 import { useEffect, useRef, useState } from "react";
 import type { CustomerRequestData } from "@/client/serialized";
 import { ReceiptIcon } from "@/components/icons";
-import type { OrderSummary } from "@/presentation/customer";
+import { missingReplyText, type OrderSummary } from "@/presentation/customer";
 import { formatDateTime } from "@/presentation/format";
 import { isAnswered } from "@/presentation/labels";
 import { OutcomeSlip } from "./outcome-slip";
@@ -28,6 +28,7 @@ function Reply({ request, orders, isNew, isLatest }: {
   isLatest: boolean;
 }) {
   const { reply, actions, isAgentWorking, status } = request;
+  const missingReply = missingReplyText(request);
   return (
     <div className="flex gap-3.5">
       <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mustard text-ox max-sm:hidden">
@@ -60,6 +61,7 @@ function Reply({ request, orders, isNew, isLatest }: {
             )}
           </div>
         )}
+        {missingReply && <p className="max-w-[60ch] text-lg">{missingReply}</p>}
         {actions.map((action, index) => (
           <OutcomeSlip
             key={index}

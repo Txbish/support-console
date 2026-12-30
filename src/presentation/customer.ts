@@ -45,6 +45,15 @@ export function actionText({ type, orderId }: CustomerAction): string {
 }
 
 /**
+ * Said when the agent stopped before it could reply, such as when the LLM is
+ * unavailable. Null if there is a reply, or nothing was passed to a person.
+ */
+export function missingReplyText({ isAgentWorking, reply, actions }: CustomerRequestData): string | null {
+  if (isAgentWorking || reply !== null || !actions.some(({ type }) => type === "HANDOFF")) return null;
+  return "We couldn't finish this automatically, so we've passed it to our team.";
+}
+
+/**
  * Worth keeping in the list of requests. Greetings and questions stay in the
  * chat only, and the chat already shows what the agent is working on.
  */

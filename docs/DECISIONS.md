@@ -451,3 +451,8 @@ Replacements and unclear requests are handoffs: they have no executable action, 
 - **Decision:** "Reset demo data" does the same as `npm run db:demo`. The reset and the samples are one transaction, so a failure keeps the old data.
 - **Why:** An empty queue hides the review screen, which is the main part of the product. The samples belong to extra customers, so the others keep their clean history.
 - **Trade-off:** The reset locks the tables for a few seconds, so other pages wait.
+
+### D86. A customer is told when the agent couldn't finish
+- **Problem:** When the LLM was unavailable, the request went to a person (D8), but the customer saw a slip with no explanation.
+- **Decision:** The page says it couldn't be finished automatically and was passed to our team. Code writes this, because the agent is what failed.
+- **Not said:** The cause, or that anyone will be in touch, because the app can't promise that.

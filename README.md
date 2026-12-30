@@ -78,3 +78,7 @@ npm run test:live   # tries the real LLM on the example requests
 npm run typecheck
 npm run lint
 ```
+
+## Known limits
+
+I ran out of free LLM calls on Gemini, Groq and OpenRouter, so I couldn't test and refine the agent's edge cases any further. When the LLM is unavailable, new requests go to a person instead.
